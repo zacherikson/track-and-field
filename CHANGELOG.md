@@ -6,6 +6,38 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.23.0 — The pole vault is physics, the original's way
+The vault no longer picks a height from a formula and animates a swing to
+fit it: a little simulation throws you, the way Playman Summer Games 3's
+does (`src/events/vaultPhysics.js`, our own code, built from measuring how
+the original behaves). Everyone vaults through it: you, the rivals, the demo
+and `tools/simulate.mjs`.
+- **Your speed into the plant zone holds** (it used to fade 0.4 m/s² through
+  it) and the part above 7.81 m/s is banked as energy.
+- **The plant is the original's, exactly:** press with the tip within
+  0.37 m of the box (about 1/32 s) for free; every metre further out costs
+  2 m/s of energy, about 5% of your height a step early and 20% at 1/8 s
+  early. A little late costs little until about 1/4 s. No press by 0.5 s
+  after the plant: you run through. Let go before the plant: you bail out.
+- **The pole bends and throws you:** it can't stretch, and bent it pushes
+  back. Letting go turns your energy into an upward kick. The spark reaches
+  your hands at the best moment for your vault; 1/8 s late costs about 45%,
+  early less. Hold on and you come down with the pole: no height.
+- **Your mark is your body's height over the bar** × 0.59 (the original
+  shows 0.7665; ours is lower because our runners reach the zone quicker).
+  At 0.59 every level's rivals vault what they did: Pro median 5.16 → 5.15 m,
+  Collegiate 3.81 → 3.95, High School 2.91 → 3.11. Heights grow in a
+  straight line with speed, as in the original: a casual player 3.78 →
+  4.04 m, perfect play 6.44 → 6.05 m.
+- **The vault is drawn where it flies:** about 1.7× your mark (it was drawn
+  1.2×), so the standards now reach above the bar and the world record flag.
+- Layout, the original's: pole 4.5 → 5.04 m (gripY 2.0 → 1.7, so the plant
+  is about 4.7 m out), the bar 2.2 → 1.95 m past the box, the mat from 0.5 →
+  0.72 m and 0.8 → 0.96 m high.
+- The card under your mark says how far off your plant and release were
+  (`plant 0.03 s early · let go on time`). The tuning panel's vault settings
+  are the physics' now.
+
 ## 1.22.1 — The demos slow down
 The demos went by too fast for someone new to follow (`src/demo/demoBots.js`).
 - **The running plays at 0.55× speed** in every demo (the races, the run-ups,

@@ -470,62 +470,76 @@ export const CONFIG = {
   poleVault: {
     rounds: 3, // attempts; your best counts
     runway: 59, // m from the start to the box: 33 m of strides before the glide and the zone (the plant is 4.03 m short of the box), as in the long jump
-    // The pole plants when your hips reach plantX: hands overhead at gripY,
-    // pole tip in the box (plantX = -sqrt(length² - gripY²)).
-    // m (box to the top hand, which holds the very end); top hand's height at the plant (m, overhead);
-    // rad above level while running (tip high; it drops through the plant zone); m from the top hand
-    // to the bottom hand (about shoulder width, as real vaulters hold it).
+    // The pole (its length is the physics': physics.pole.length, tip to the top hand, which holds
+    // the very end). gripY: about where the top hand is at the plant (m), which sets plantX, where
+    // your hips are as the tip reaches the box, -sqrt(length² - gripY²): the run-up and its zone are laid out
+    // from it, and the vault itself plants when the physics' tip gets there.
+    // carryAngle: rad above level while running (tip high; it drops through the plant zone);
+    // grip: m from the top hand to the bottom hand (about shoulder width, as real vaulters hold it).
     // dropShare: how much of the plant zone the tip takes to come down to (nearly) level, as in
     // the original: down early, then the spark crawls along the low pole to the plant.
     // sparkDelay: share of the zone before the spark sets off from your hands (the original's
     // starts about 0.17 s after the pads light). docs/pole-vault-original.md has the measurements.
-    pole: { length: 4.5, gripY: 2.0, carryAngle: 0.698132, grip: 0.55, dropShare: 0.85, sparkDelay: 0.1 },
+    pole: { gripY: 1.7, carryAngle: 0.698132, grip: 0.55, dropShare: 0.85, sparkDelay: 0.1 },
     zoneDistance: 17, // m before the plant: orange pads, strides stop, the pole tip drops to the box and the spark runs down it (about 1.55 s at 40 km/h; Zachary's tuning, the original's is 1.37 s)
     glide: 5, // m before the zone: the targets go, taps do nothing, your speed holds (0 = none)
-    // Runway edge stripes, in m before the box (the plant is about 4.1 m out).
+    // Runway edge stripes, in m before the box (the plant is about 4.7 m out).
     runwayZones: [
       { from: 22, to: 16, color: '#ffd21f' },
       { from: 16, to: 10, color: '#ff8a1c' },
-      { from: 10, to: 4.2, color: '#e8281e' },
+      { from: 10, to: 4.8, color: '#e8281e' },
     ],
     blink: { period: 0.6, on: 0.3 }, // s: the orange pads blink while the spark runs down
     chordWindow: 0.12, // s: not used: both thumbs down counts however far apart they landed (core/thumbs.js)
-    // s either side of the plant: plant quality falls to 0 at `window`; no press within `miss` and you run through (no height).
-    // Both thumbs held from before `miss` (pressed too early): the plant still
-    // registers when the window opens. earlyHoldOnTime false = it scores as
-    // pressed at the window's start (`miss` early: plant quality 0); true = as
-    // pressed right on the plant. Design call, open with Zachary.
-    press: { window: 0.5, miss: 0.5, earlyHoldOnTime: false },
-    // Release quality, fitted to the original's heights: 0 at `late` s late or `early` s early,
-    // falling slowly at first and then steeply (the powers). The original lost 0.5 m at 0.06 s
-    // late, 2.4 m at 0.17 s late and was at 1 m by 0.22 s late; early is kinder (2.2 m lost at
-    // 0.33 s early, 0.73 m left letting go at once). window: hold on that long past the top and
-    // heldFoul: you stall upside down on the pole and topple back onto the runway, no height (as
-    // in the original); 0 = you're let go then with nothing from the release.
-    release: { window: 1, heldFoul: 1, late: 0.6, latePower: 3, early: 1.2, earlyPower: 1.3 },
-    // Height from energy: base + eff × release quality × v² / 2g (v = speed at the plant, m/s;
-    // real g), less up to plantLoss of it for a missed plant. As in the original, speed counts
-    // as v² with no fixed part: 70% of the speed gives under half the height. Never below `min` (m).
-    height: { min: 0.5, base: 0, eff: 0.8, plantLoss: 0.25 },
-    // The swing up the pole runs on your speed: timeAt10 s from the plant (or a later press) to
-    // the top at 10 m/s, × (10 / speed) ^ speedPower. In the original a 30% slower plant swings
-    // only ~15% longer (power 0.4). The spark climbs back up the pole over it: you're at the top,
-    // upside down, as it reaches your hands. bend: how much the pole bends mid-swing (share of
-    // its length). The pole straightens fully on every vault, as in the original: a weak vault
-    // is the same swing to the same top, just slower; you leap off it less (flight).
-    swing: { timeAt10: 0.85, speedPower: 0.4, bend: 0.21 },
-    // Off the pole: one arc under gravity (m/s², lighter than real so the vault reads), thrown
-    // from where you let go with a steady forward speed, passing the standards at your mark. A
-    // fast, good vault arcs up and peaks over the bar; a slow one lifts at least a `push` hop off
-    // the top of the pole (smaller for a low mark) and comes down through the bar. Higher vaults
-    // hang longer. heightScale: everything in the air is drawn this much higher than your mark
-    // (the bar too), so a vault looks bigger. Look only: the mark is what's scored.
-    flight: { gravity: 7.5, push: 0.4, heightScale: 1.2, dropBelow: 0.15, leaveFrom: 0.5 },
+    // lateMiss: s after the plant with no press yet that you've run through: no height (a press
+    // that late is worth almost nothing anyway, events/vaultPhysics.js).
+    lateMiss: 0.5,
+    // THE VAULT ITSELF: the original's physics (events/vaultPhysics.js has the whole story), in
+    // m, s and m/s, stepped every `tick` s. Every number is the original's, measured from it.
+    physics: {
+      tick: 1 / 32,
+      gravity: 10.9375, // m/s²
+      // length: m from the tip to the top hand, straight. spring: 1/s², the push back per m of bend.
+      pole: { length: 5.04, spring: 16 },
+      // Through the plant zone. lift: m your hands are above your body, carried low at the start of
+      // the zone and rising to overhead at the plant (all the way up the moment you press). angle,
+      // reach: the tip comes down a straight line to the box from `reach` m out along `angle`
+      // (rad above level) from your hands. drive: m/s² the tip is driven down once you press.
+      carry: { lift: [0.78125, 1.953125], angle: 0.8956, reach: 4.4997, drive: 32.8125 },
+      // ENERGY: your speed into the zone above `floor` m/s. It's what the release turns into height.
+      energy: { floor: 7.8125 },
+      // The plant press. perfect: m short of the box the tip can be and cost nothing; earlyCost:
+      // m/s of energy lost for every m further out. hop: m/s up as you jump (and the least speed
+      // you take onto the pole).
+      press: { perfect: 0.3662, earlyCost: 2, hop: 1.953125 },
+      // Pressed only after the plant (stopped against the pole): you swing at least `swing` m/s,
+      // or your speed plus `push`, lifted `lift` m/s.
+      late: { swing: 6.1035, push: 1.4648, lift: 2.4414 },
+      // On the pole, held. For the first steerTicks steps, with your hands above steerAbove m, they're
+      // steered over the top of the pole (damp: share of forward speed lost a step; steer: 1/s² toward
+      // the tip); after that they slow by `drag` m/s². The pole bends until it starts to straighten,
+      // or bendTicks steps. follow: as it straightens your body trails your hands: a step keeps
+      // follow[0] of its climb, plus follow[1]/s × how far below your hands it is (follow[2] above).
+      swing: { steerTicks: 31, steerAbove: 1.8311, damp: 0.1953, steer: 16, drag: 4.6875, bendTicks: 93, follow: [0.5859, 28.75, 4.75] },
+      // Letting go. Up: kick × (energy − kickFloor) m/s, never less than none. Forward: at least
+      // reach/s × how far short of the bar you are. toss: m/s the pole goes back toward the runway.
+      release: { kick: 1.25, kickFloor: 1.3184, reach: 1.25, toss: 2.4414 },
+      // Your vault: the lowest your body is within `half` m of the bar (uprightX), × markScale.
+      bar: { half: 0.1526 },
+      // In the air. matDrag: forward speed kept a step past the bar, and twice as far. bounce: m/s
+      // back and up off the front of the mat, short of the bar. falling: m/s down that counts as
+      // falling. restBelow: m; at rest under this height you've stopped.
+      air: { matDrag: [250 / 256, 240 / 256], bounce: [2.9297, 5.8594], falling: 0.9766, restBelow: 0.9918 },
+      // The mark for a body height over the bar. The original shows 0.7665 of it; ours is lower
+      // because our runners are quicker into the zone than its (13.1 m/s flat out, not 12.6): at
+      // 0.59 each level's rivals vault what they did before (tools/simulate.mjs).
+      markScale: 0.59,
+    },
     // Layout as in the original (further than real): the standards stand well past the box, so
     // you push off the pole and fly forward to the bar, leaving the pole behind; the mat starts
     // just past the box.
-    mat: { from: 0.5, to: 6.5, height: 0.8 }, // m past the box
-    uprightX: 2.2, // m past the box
+    mat: { from: 0.7227, to: 6.5, height: 0.957 }, // m past the box (the physics lands on it)
+    uprightX: 1.9531, // m past the box: the bar (the physics measures your height over it)
     // The crossbar, as in the original: it waits at `rest` m, then rises with
     // your hips once you're up the pole and stops at the height you clear.
     // Every attempt starts from `rest` again (your best doesn't set it).

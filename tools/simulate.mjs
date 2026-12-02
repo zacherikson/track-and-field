@@ -10,7 +10,7 @@ import { AIController } from '../src/athletes/ai.js';
 import { StrideTargets } from '../src/events/strideTargets.js';
 import { ButtonSet, HurdleRun, HurdleAI, hurdlePositions } from '../src/events/hurdleRules.js';
 import { jumpMark, rivalJump } from '../src/events/longJumpRules.js';
-import { pressQuality, releaseQuality, releaseTarget, vaultHeight, rivalVault } from '../src/events/poleVaultRules.js';
+import { vaultWith, rivalVault, plantX, zoneX } from '../src/events/poleVaultRules.js';
 import { throwMark, rivalThrow } from '../src/events/javelinRules.js';
 import { Exchange, exchangeSpot, LEG } from '../src/events/relayRules.js';
 import { runUpSpeed } from '../src/events/runUpRules.js';
@@ -328,25 +328,21 @@ for (const level of LEVELS) {
 // ---------------------------------------------------------------- pole vault
 
 const PV = CONFIG.poleVault;
-const pvPlantX = -Math.sqrt(PV.pole.length ** 2 - PV.pole.gripY ** 2);
-/** Speed at the plant after a run-up tapping at `rate` (or driven by `ai`). */
+/** Speed into the plant zone (it holds through it) after a run-up tapping at `rate` (or driven by `ai`). */
 function pvRunUp(rate, level = null) {
-  return runUpSpeed({ from: -PV.runway, line: pvPlantX, end: pvPlantX, zoneDistance: PV.zoneDistance, glide: PV.glide, level, rate });
+  return runUpSpeed({ from: -PV.runway, line: plantX(PV), end: zoneX(PV), zoneDistance: PV.zoneDistance, glide: PV.glide, level, rate });
 }
 /** A player pressing with timing error sd `psd` and releasing with sd `rsd` (s). */
 function pvPlayer(rate, psd, rsd) {
   const v = pvRunUp(rate);
   const vaults = Array.from({ length: PV.rounds }, () => {
-    const pe = gauss(0, psd);
-    if (Math.abs(pe) > PV.press.miss) return null; // missed the plant: no height
-    const re = gauss(0, rsd);
-    if (PV.release.heldFoul && re > PV.release.window) return null; // held on too long: a foul
-    return vaultHeight({ v, pq: pressQuality(pe, PV.press), rq: releaseQuality(releaseTarget(PV, v) + re, PV, v) }, PV);
+    // The physics: pressed pe s from the plant, let go re s from the best moment (null: no height).
+    return vaultWith(PV, v, { press: gauss(0, psd), release: gauss(0, rsd) }).mark;
   });
   const ok = vaults.filter((h) => h != null);
   return { v, best: ok.length ? Math.max(...ok) : 0, fails: vaults.length - ok.length };
 }
-console.log(`\nPOLE VAULT (best of 3; plant ±sd = press timing error, release ±sd = let-go error; world record 6.95)`);
+console.log(`\nPOLE VAULT (physics; best of 3; plant ±sd = press timing error, release ±sd = let-go error from the best moment; world record 6.95)`);
 for (const [label, rate, psd, rsd] of [
   ['casual   3.0/s, plant ±0.12s, release ±0.12s', 3.0, 0.12, 0.12],
   ['good     3.7/s, plant ±0.07s, release ±0.07s', 3.7, 0.07, 0.07],

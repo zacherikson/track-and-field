@@ -9,7 +9,8 @@ import { RunUp } from './runUp.js';
 import { Thumbs } from '../core/thumbs.js';
 import { runUpSpeed, runUpPose } from './runUpRules.js';
 import { liveRandom } from '../core/random.js';
-import { pressQuality, releaseQuality, releaseTarget, vaultHeight, rivalVault } from './poleVaultRules.js';
+import { newVault, rivalVault, plantX as plantXOf } from './poleVaultRules.js';
+import { bestRelease } from './vaultPhysics.js';
 import { VaultRenderer } from '../render/vaultArena.js';
 import { worldRecord } from '../online/worldRecords.js';
 import { getDifficulty, hasRivals } from '../core/storage.js';
@@ -35,19 +36,22 @@ const mirror = (p) => ({
   arms: p.arms.map((a) => ({ upper: -a.upper, fore: -a.fore })),
 });
 const G = 9.81;
+const FLY_BLEND = 0.35; // s: off the pole, your hips settle from where the swing had them onto the physics' body
 const PLANT_BLEND = 0.16; // s: the run's pose and hips blend into the swing's at the plant
 const POLE_SPRING = 0.22; // s: a pole still bent when you let go springs straight over this
 const FAR_ARM_RATE = 28; // 1/s: how quickly the bottom hand's arm follows its target (no snaps)
 const FAR_ARM_MAX = 12; // rad/s: and never faster than this (letting go of the pole)
-const ARC_BLEND = 0.08; // s: the swing's motion carries into the flight's arc over about this
 const FIG_H = CONFIG.figure.height;
 // Ghost frames keep the pole (registry traceProps = 9): shown (1/0), then its
 // end, hands, bend and tip, each x, y in m from where the figure is drawn.
-// The swing, keyed from a phase diagram of a real vault (takeoff, swing,
-// rock back, L, extension, inversion), per swing progress u:
+// The swing's poses, keyed from a phase diagram of a real vault (takeoff, swing,
+// rock back, L, extension, inversion), per swing progress u (how far the pole
+// has swung up from the plant to upright). The physics moves the pole and the
+// hands (vaultPhysics.js); phi and bend are what a real vault's pole does at
+// each u, kept for reference, alpha is the pose:
 //   phi   pole chord angle above level, as a share of the way from the plant
-//         angle to upright (every vault ends with the pole upright)
-//   bend  how much the pole is bent (share of swing.bend)
+//         angle to upright
+//   bend  how much the pole is bent
 //   alpha where the hips are relative to the hands (0 = hanging straight
 //         below, PI/2 = level toward the pit, PI = upside down above)
 const SWING_KEYS = [
@@ -67,27 +71,28 @@ function swingKey(u, col) {
 }
 
 /**
- * Pole vault, from footage of the original (rules in poleVaultRules.js):
+ * Pole vault, the original's way (rules in poleVaultRules.js, the physics in
+ * vaultPhysics.js):
  * - Three attempts; your best height counts against five rivals' best.
  * - Run-up: the 100m's green targets, carrying the pole.
- * - Plant zone: the pads turn orange and blink, strides stop, the pole comes
- *   down and a spark runs from your hands to its tip, reaching it as the tip
- *   plants in the box.
- * - Press and HOLD both at the plant. The spark climbs back up the pole
- *   (from the plant, or from your press if that came later); let go as it
- *   reaches your hands at the end of the pole. You hold the very end of the
- *   pole the whole way. The swing is timed to the spark: as it reaches your
- *   hands you're at the top, upside down and straight with the pole upright,
- *   on every vault: the same swing, quicker the faster you planted (as in
- *   the original). How high you leap off the top is what differs. Thumbs
- *   already down when the plant window
- *   opens (one pressed since the pads lit, the other maybe still down from
- *   the last stride) plant then: an early hold registers, scored by
- *   `press.earlyHoldOnTime` (core/thumbs.js). You swing up the bending pole, push off the
- *   top, arch over the bar and drop onto the mat. The camera rises with you,
- *   and so does the bar (as in the original): it waits at `bar.rest`, rides
- *   up with your hips and stops at the height you clear. Every attempt starts
- *   it from rest again.
+ * - Plant zone: the pads turn orange and blink, strides stop, your speed
+ *   holds and the physics takes over. The pole comes down and a spark runs
+ *   from your hands to its tip, reaching it as the tip plants in the box.
+ * - Press and HOLD both as it plants. Early costs you height for every bit of
+ *   pole still short of the box; a little late costs little, but by
+ *   `lateMiss` you've run through. Thumbs already down as the zone starts
+ *   (one still down from the last stride) press then. Let go before the
+ *   plant and you bail out.
+ * - The bent pole throws you up. The spark climbs back up it, reaching your
+ *   hands at the best moment to let go: early and the pole hasn't thrown you
+ *   yet, late (worse) and you're on your way down. Hold on and you come down
+ *   with the pole. You hold the very end of the pole the whole way; the
+ *   figure hangs from your hands where the physics has them, posed by how far
+ *   the pole has swung up.
+ * - Off the pole you fly where the physics throws you: over the bar and onto
+ *   the mat, or short of it. The camera rises with you, and so does the bar
+ *   (as in the original): it waits at `bar.rest`, rides up with your hips and
+ *   stops where your body crosses it. Every attempt starts it from rest again.
  * - No press at all: you run through. No height.
  *
  * States: 'ready' → 'run' → 'vault' (on the pole) → 'fly' → 'landed' → 'mark';
@@ -130,11 +135,8 @@ export class PoleVault {
 
   /** The pole's geometry, from config (again every attempt, so tuning applies from the next one). */
   measurePole() {
-    const P = this.cfg.pole;
-    this.L = P.length;
-    const gripY = Math.min(P.gripY * this.tall, 0.95 * P.length);
-    this.plantX = -Math.sqrt(P.length ** 2 - gripY ** 2);
-    this.phi0 = Math.asin(gripY / P.length);
+    this.L = this.cfg.physics.pole.length;
+    this.plantX = plantXOf(this.cfg); // about where the tip reaches the box: the zone is laid out from it
   }
 
   exit() {
@@ -169,8 +171,13 @@ export class PoleVault {
     this.holdT = null; // both thumbs down (the plant press)
     this.releaseT = null;
     this.plantT = null;
-    this.vault = null; // { v, u, pq, rq, height, sw }
-    this.fly = null; // { t0, x0, y0, vx, vy, T }
+    this.sim = null; // the vault's physics, from the start of the plant zone (vaultPhysics.js)
+    this.simT0 = null; // when the physics started (its step 0)
+    this.simPrev = null; // the body and hands a step ago, for drawing between steps
+    this.plantDueT = null; // when the tip reaches the box (known at the zone)
+    this.idealT = null; // the best moment to let go (known at the press)
+    this.vault = null; // on the pole: { v, u, phi0, sw, height, barBody }
+    this.fly = null; // off the pole: { t0, path, T, tBar, weak, off, ... }
     this.mark = null; // { mark } or { fail: true }
     this.failWhy = null; // why there's no height, for the card
     this.hip = { x: this.runner.x, y: 0.5 * (this.figH ?? FIG_H) };
@@ -182,7 +189,6 @@ export class PoleVault {
     this.kickLeft = 0; // m of the plant jolt still to apply
     this.plantFrom = null; // where the run left you at the plant, blended into the swing
     this.farArm = null; // the bottom hand's arm last frame (smoothed)
-    this.hipVel = null; // how the hips were moving on the pole (the flight carries it on)
     this.ghost.startAttempt(t);
     this.liveField?.begin();
     this.setState('ready');
@@ -234,8 +240,8 @@ export class PoleVault {
       return;
     }
     if (this.holdT != null || !(this.state === 'run' || this.state === 'vault')) return;
-    // Both thumbs down (one pressed since the pads lit): the plant press, if it's close enough to the plant.
-    if (this.thumbs.both(this.runUp.armT) != null && this.canPlant(t)) this.holdT = t;
+    // Both thumbs down (one pressed since the pads lit): the plant press.
+    if (this.thumbs.both(this.runUp.armT) != null && this.canPlant(t)) this.plantPress(t);
   }
 
   /** You let go when both thumbs are up: one thumb slipping (or still coming up from a stride) isn't a release. */
@@ -244,27 +250,30 @@ export class PoleVault {
   }
 
   /**
-   * A hold, checked every step: thumbs down from before the plant window
-   * (pressed too early) plant when it opens instead of being lost. Scored as
-   * pressed then (`press.miss` early: plant quality 0), or with
-   * `press.earlyHoldOnTime` as pressed right on the plant.
+   * A hold, checked every step: thumbs down from before the plant zone (one
+   * still down from the last stride, say) press as the zone starts.
    */
   holdGates() {
     if (this.holdT != null || !((this.state === 'run' && !this.runUp.striding) || this.state === 'vault')) return;
     const t2 = this.thumbs.both(this.runUp.armT);
     if (t2 == null) return;
     const t = this.now;
-    if (!this.cfg.press.earlyHoldOnTime) {
-      if (this.canPlant(t)) this.holdT = Math.max(t2, t);
-    } else if (this.state === 'vault' && this.canPlant(t)) this.holdT = Math.max(t2, this.plantT);
+    if (this.canPlant(t)) this.plantPress(Math.max(t2, t));
   }
 
-  /** A press counts from `press.miss` before the plant (predicted from your speed) until that long after it. */
+  /** A press counts anywhere in the plant zone (early costs you), and up to `lateMiss` after the plant. */
   canPlant(t) {
-    const m = this.cfg.press.miss;
-    if (this.plantT != null) return t - this.plantT <= m;
-    const r = this.runner;
-    return r.v > 0.5 && (this.plantX - r.x) / r.v <= m;
+    if (!this.sim) return false;
+    if (this.plantT != null) return t - this.plantT <= this.cfg.lateMiss;
+    return true;
+  }
+
+  plantPress(t) {
+    this.holdT = t;
+    this.simTo(t);
+    this.sim.press();
+    const best = bestRelease(this.sim);
+    this.idealT = best ? this.simT0 + best.tick * this.cfg.physics.tick : null;
   }
 
   stride(side, t) {
@@ -273,52 +282,71 @@ export class PoleVault {
 
   release(t) {
     this.releaseT = t;
-    if (this.vault) this.decide();
+    if (!this.sim) return;
+    this.simTo(t);
+    if (!this.sim.release()) return;
+    if (this.sim.bailed) return this.balk(t, 'let go before the plant');
+    if (this.state === 'vault') this.takeOff(t);
   }
 
-  /** Both press and release known (or given up on): work out the height. */
-  decide() {
-    const vt = this.vault;
-    if (vt.height != null) return;
-    const cfg = this.cfg;
-    vt.pq = pressQuality(this.holdT - this.plantT, cfg.press);
-    vt.rq = this.releaseT == null ? 0 : releaseQuality(this.releaseT - this.climbStart(), cfg, vt.v);
-    vt.height = vaultHeight({ v: vt.v, pq: vt.pq, rq: vt.rq }, cfg);
-  }
-
-  /**
-   * When the spark starts back up the pole: at the plant, or at your press if
-   * that came later (pressed early, it still runs all the way down to the box
-   * first). The release is timed from here, exactly as the spark is drawn.
-   */
+  /** When the spark starts back up the pole: at the plant, or at your press if that came later. */
   climbStart() {
     if (this.holdT == null || this.plantT == null) return null;
     return Math.max(this.holdT, this.plantT);
   }
 
-  /** How high a vault of `height` is drawn (flight.heightScale: everything in the air looks bigger than the mark). */
-  shown(height) {
-    return height * (this.cfg.flight.heightScale ?? 1);
-  }
-
   // ---------------------------------------------------------------- simulation
 
+  /** The physics, stepped up to time t (it steps every physics.tick s from simT0). */
+  simTo(t) {
+    const s = this.sim;
+    if (!s) return;
+    const n = Math.floor((t - this.simT0) / this.cfg.physics.tick + 1e-9);
+    while (s.ticks < n && !s.over) {
+      this.simPrev = { body: { ...s.body }, hands: { ...s.hands } };
+      const before = s.phase;
+      s.step();
+      if (before === 'approach' && s.phase === 'bend') return; // planted: the event takes it from here (plant())
+    }
+  }
+
+  /** A point of the physics (`body` or `hands`) at time t, between its last two steps. */
+  simAt(which, t) {
+    const s = this.sim;
+    const cur = s[which];
+    const prev = this.simPrev?.[which];
+    if (!prev) return { x: cur.x, y: cur.y };
+    const k = clamp((t - this.simT0) / this.cfg.physics.tick - s.ticks + 1, 0, 1);
+    return { x: prev.x + (cur.x - prev.x) * k, y: prev.y + (cur.y - prev.y) * k };
+  }
+
+  /** Into the plant zone: the physics takes over from here, your speed held. */
+  startPhysics(t) {
+    const r = this.runner;
+    this.sim = newVault(this.cfg, r.v, r.x);
+    this.simT0 = t;
+    this.simPrev = null;
+    r.mode = 'hold'; // your speed holds through the zone, as the physics has it
+    const probe = this.sim.clone();
+    while (probe.phase === 'approach' && probe.ticks < 600) probe.step();
+    this.plantDueT = probe.plantTick == null ? null : t + probe.plantTick * this.cfg.physics.tick;
+  }
+
   /**
-   * On the pole at swing progress u (0 plant .. 1 top): the pole rotates up
-   * about the box to upright while it bends and straightens again, all the way,
-   * on every vault (as in the original: a slow vault is the same swing, just
-   * slower); the figure hangs from the end of the pole by its hands, swinging
-   * from below them to upside down and straight above them.
+   * On the pole: the hands where the physics has them (the tip in the box), the
+   * pole's chord and angle from them, and the figure hanging from the top hand,
+   * posed by how far the pole has swung up (u: 0 at the plant .. 1 upright).
    */
-  swingAt(u) {
+  swingAt(hands) {
     const vt = this.vault;
-    const phi = this.phi0 + (Math.PI / 2 - this.phi0) * swingKey(u, 1);
-    const c = this.L * (1 - this.cfg.swing.bend * swingKey(u, 2));
-    const hands = { x: -c * Math.cos(phi), y: c * Math.sin(phi) };
+    const c = Math.hypot(hands.x, hands.y);
+    const phi = Math.atan2(hands.y, -hands.x);
+    const reach = (phi - vt.phi0) / Math.max(0.05, Math.PI / 2 - vt.phi0);
+    const u = Math.max(vt.u, clamp(reach, 0, 1));
     const alpha = swingKey(u, 3);
     const pose = vaultSwingPose(alpha, u);
     const off = handPos(0, 0, this.figH, pose, 0); // top hand relative to the hips (m, y down)
-    return { phi, c, hands, alpha, pose, hip: { x: hands.x - off.x, y: hands.y + off.y } };
+    return { phi, c, u, alpha, pose, hands, hip: { x: hands.x - off.x, y: hands.y + off.y } };
   }
 
   simulate(dt, t) {
@@ -329,43 +357,35 @@ export class PoleVault {
       r.update(dt, t);
       this.hip = { x: r.x, y: 0.5 * this.figH };
       // The glide (no strides, your speed holds), then the plant zone: the pads turn orange, the pole comes down.
-      if (this.state === 'run') this.runUp.approach(this.plantX - r.x, cfg, t, end);
-      if (this.state === 'run' && r.x >= this.plantX) this.plant(end);
+      if (this.state === 'run') {
+        this.runUp.approach(this.plantX - r.x, cfg, t, end);
+        if (!this.runUp.striding && !this.sim) this.startPhysics(this.runUp.zoneT ?? end);
+      }
+      if (this.sim) {
+        this.simTo(end);
+        const b = this.simAt('body', end);
+        r.x = b.x; // the physics carries you in
+        this.hip = { x: b.x, y: 0.5 * this.figH + b.y };
+        if (this.sim.plantTick != null) this.plant(this.simT0 + this.sim.plantTick * cfg.physics.tick);
+      }
     } else if (this.state === 'vault') {
       const vt = this.vault;
-      if (this.holdT == null && end - this.plantT > cfg.press.miss) return this.balk(end);
-      const c0 = this.climbStart();
-      // Held on too long: you stall on top of the pole and topple back (release.heldFoul, as in
-      // the original), or are let go with nothing from the release.
-      const swingT = releaseTarget(cfg, vt.v); // quicker the faster you planted
-      if (c0 != null && this.releaseT == null && end - c0 > swingT + cfg.release.window) {
-        if (cfg.release.heldFoul) return this.stall(end);
-        this.release(end);
-      }
-      // The swing reaches the top (upside down, straight, pole upright) exactly
-      // as the spark reaches your hands. Before you press, that's a climb from
-      // now, so the swing only creeps.
-      const tTop = (c0 ?? end) + swingT;
-      vt.u = tTop <= end ? 1 : vt.u + (1 - vt.u) * Math.min(1, dt / (tTop - t));
-      const sw = this.swingAt(vt.u);
+      this.simTo(end);
+      if (this.holdT == null && end - this.plantT > cfg.lateMiss) return this.balk(end, 'no press at the plant');
+      // Off the pole without letting go: hung on too long, you come down with it.
+      if (!this.sim.onPole) return this.stall(end);
+      const sw = this.swingAt(this.simAt('hands', end));
+      vt.u = sw.u;
       vt.sw = sw;
-      const before = this.hip;
       this.hip = sw.hip;
       // The first moment on the pole blends in from where the run left you (no pop at the plant).
       const k = this.plantBlend(end);
       if (k < 1) this.hip = { x: this.plantFrom.hip.x + (sw.hip.x - this.plantFrom.hip.x) * k, y: this.plantFrom.hip.y + (sw.hip.y - this.plantFrom.hip.y) * k };
-      this.hipVel = { x: (this.hip.x - before.x) / dt, y: (this.hip.y - before.y) / dt }; // carried into the flight
-      // At the top you stay there, upside down, until you let go (or are made to).
-      // Let go and you come off the pole there and then, so an early release shows. Not before
-      // `flight.leaveFrom` of the swing, though: even letting go at once, the original rides the
-      // pole about half way before you come off it.
-      if (vt.height != null && vt.u >= Math.min(1, this.cfg.flight.leaveFrom ?? 1)) this.takeOff(end);
     } else if (this.state === 'fly') {
-      const f = this.fly;
       const ta = this.flyClock(end);
-      this.hip = this.flyAt(Math.min(ta, f.T));
+      this.hip = this.flyAt(ta);
       this.peak = Math.max(this.peak, this.hip.y);
-      if (ta >= f.T) this.land(end);
+      if (ta >= this.fly.T) this.land(end);
     } else if (this.state === 'balk') {
       // Came off the pole: drop back to the runway.
       const b = this.balkFall;
@@ -390,13 +410,13 @@ export class PoleVault {
 
   /**
    * Where the crossbar is headed: at rest until your hips pass it, then with
-   * them, but never above the height you're clearing (once it's known), so it
-   * stops right where you go over.
+   * them, but never above where your body crosses it (once that's known), so
+   * it stops right where you go over.
    */
   barHeight() {
     const top = Math.max(this.cfg.bar.rest, this.barTop);
-    const h = this.vault?.height;
-    return h == null ? top : Math.min(this.shown(h), top);
+    const h = this.vault?.barBody;
+    return h == null ? top : Math.min(h, top);
   }
 
   /** 0 at the plant .. 1 once the swing has fully taken over from the run (PLANT_BLEND s). */
@@ -406,12 +426,10 @@ export class PoleVault {
   }
 
   plant(t) {
-    const r = this.runner;
+    const h = this.sim.hands;
     this.plantT = t;
-    this.stats.topSpeed = Math.max(this.stats.topSpeed, r.v);
-    this.vault = { v: r.v, u: 0, pq: null, rq: null, height: null };
-    // Pressed early and already let go? Then that's your release.
-    if (this.holdT != null && this.releaseT != null) this.decide();
+    this.stats.topSpeed = Math.max(this.stats.topSpeed, this.sim.v);
+    this.vault = { v: this.sim.v, u: 0, phi0: Math.atan2(h.y, -h.x), sw: null, height: null, barBody: null };
     this.kickLeft = this.cfg.camera.plantKick ?? 0; // the jolt as the pole bites (followCamera)
     this.plantFrom = { hip: { ...this.hip }, pose: this.lastPose ?? null };
     navigator.vibrate?.(20);
@@ -419,50 +437,38 @@ export class PoleVault {
   }
 
   /**
-   * Off the pole: one arc under gravity (`flight.gravity`), thrown from where
-   * you let go with a steady forward speed. How high it goes is your vault: a
-   * fast, good vault arcs up and peaks over the bar at your mark; a slow or weak
-   * one only lifts a little off the top of the pole (a `push` hop, smaller for a
-   * low mark) and comes down through the bar at your mark. The forward speed is
-   * whatever makes the arc pass the standards (`uprightX`) at your mark, so it
-   * lands where it lands on the mat. Let go far too late (release quality under
-   * `flight.dropBelow`) and you just drop off the top onto the front of the mat,
-   * as the original's 1 m vaults do. The bar still stops at your mark.
+   * Off the pole: the rest of the vault is decided now (there's nothing left
+   * to press), so it's run to the end at once and played back: the body's
+   * path, when it reaches the bar, when it comes to rest, and your height.
+   * The hips start where the swing had them and settle onto the body's path
+   * over FLY_BLEND s.
    */
   takeOff(t) {
     const vt = this.vault;
-    const g = this.cfg.flight.gravity;
-    const m = this.cfg.mat;
-    const h0 = this.hip;
-    const weak = vt.rq < (this.cfg.flight.dropBelow ?? 0);
-    const shownH = this.shown(vt.height); // where you cross the bar
-    const hop = this.cfg.flight.push * clamp(shownH / h0.y, 0.3, 1); // a low mark barely leaves the pole
-    const peak = weak ? h0.y + 0.08 : Math.max(shownH, h0.y + hop);
-    const yLand = m.height + 0.2;
-    const tPeak = Math.sqrt((2 * (peak - h0.y)) / g); // s up to the top of the arc
-    const T = tPeak + Math.sqrt((2 * Math.max(0, peak - yLand)) / g); // s to the mat
-    // When the arc passes the standards: at the peak, or on the way down through your mark.
-    const tBar = weak ? tPeak : Math.min(tPeak + Math.sqrt((2 * Math.max(0, peak - shownH)) / g), 0.9 * T);
-    let vx = weak ? (m.from + 0.6 - h0.x) / T : (this.cfg.uprightX - h0.x) / Math.max(0.05, tBar);
-    let arc = { peak, tPeak, tBar, T };
-    // That would land you off the mat (a quick peak just over your mark throws you far): instead
-    // aim the arc through the bar at your mark and down onto the mat as far out as it goes.
-    const lo = m.from + 1;
-    const hi = m.to - 0.8;
-    const landAt = h0.x + vx * T;
-    if (!weak && (landAt > hi || landAt < lo)) {
-      const fit = arcThrough(h0, { x: this.cfg.uprightX, y: shownH }, { x: clamp(landAt, lo, hi), y: yLand }, g);
-      if (fit) ({ vx, arc } = fit);
+    const tick = this.cfg.physics.tick;
+    const s = this.sim;
+    const path = [{ ...s.body }];
+    let tBar = null;
+    let landT = null;
+    const run = s.clone();
+    while (!run.over && path.length < 600) {
+      run.step();
+      path.push({ ...run.body });
+      if (tBar == null && run.body.x >= this.cfg.uprightX) tBar = (path.length - 1) * tick;
+      if (run.landed && landT == null) landT = (path.length - 1) * tick;
     }
-    const vy = g * arc.tPeak;
-    const v0 = this.hipVel ?? { x: vx, y: vy };
+    vt.height = run.mark;
+    vt.barBody = run.barBody;
+    const T = (path.length - 1) * tick;
+    const body0 = path[0];
+    const sw = vt.sw ?? this.swingAt(s.hands);
     this.fly = {
-      t0: t, x0: h0.x, y0: h0.y, vx, ...arc, weak, yLand, landX: h0.x + vx * arc.T,
-      dvx: v0.x - vx, dvy: v0.y - vy, // the swing's own motion, eased into the arc (no second launch)
-      poleT: t, phiEnd: vt.sw.phi, cEnd: vt.sw.c,
-      topPose: mirror(this.state === 'vault' && this.lastPose ? this.lastPose : vt.sw.pose), // as drawn (the hands as they held the pole)
+      t0: t, path, T, tBar, landT, weak: run.mark == null,
+      off: { x: this.hip.x - body0.x, y: this.hip.y - body0.y },
+      poleT: t, phiEnd: sw.phi, cEnd: sw.c,
+      topPose: mirror(this.state === 'vault' && this.lastPose ? this.lastPose : sw.pose), // as drawn (the hands as they held the pole)
     };
-    this.peak = h0.y;
+    this.peak = this.hip.y;
     this.setState('fly');
   }
 
@@ -471,9 +477,10 @@ export class PoleVault {
     const f = this.fly;
     if (f.track) return f.track;
     const V = VAULT_POSES;
-    const keys = f.weak
-      ? [[0, f.topPose], [f.T * 0.3, V.turn], [f.T * 0.65, V.drop], [f.T, V.landBack]] // dropping off the top
-      : this.overBarKeys(f.topPose, Math.max(0.2, Math.min(f.tBar, f.T - 0.4)), f.T); // face down over the bar as you cross it, time left to land
+    const T = f.landT ?? f.T;
+    const keys = f.weak || f.tBar == null
+      ? [[0, f.topPose], [T * 0.3, V.turn], [T * 0.65, V.drop], [T, V.landBack]] // dropping off the top
+      : this.overBarKeys(f.topPose, Math.max(0.2, Math.min(f.tBar, T - 0.4)), T); // face down over the bar as you cross it, time left to land
     for (let i = 1; i < keys.length; i++) keys[i] = [keys[i][0], wrapNear(keys[i][1], keys[i - 1][1])];
     f.track = keys;
     return keys;
@@ -491,25 +498,24 @@ export class PoleVault {
     return [[0, top], [tOver * 0.7, V.turn], [tOver, V.overBar], [tOver + after * 0.35, V.hang], [tOver + after * 0.7, V.drop], [T, V.landBack]];
   }
 
-  /**
-   * Hips during the flight, `ta` s after leaving the pole: on the arc, plus the
-   * difference between the swing's motion and the arc's, fading out over
-   * ARC_BLEND s (you carry on the way you were going, then the arc takes over).
-   */
+  /** Hips during the flight, `ta` s after leaving the pole: the body's path, plus where the swing had them, fading out over FLY_BLEND s. */
   flyAt(ta) {
     const f = this.fly;
-    const g = this.cfg.flight.gravity;
-    const t = clamp(ta, 0, f.T);
-    const d = t - f.tPeak; // s after the top of the arc (negative on the way up)
-    const fade = t * Math.exp(-t / ARC_BLEND);
-    return { x: f.x0 + f.vx * t + f.dvx * fade, y: f.peak - 0.5 * g * d * d + f.dvy * fade };
+    const k = clamp(ta, 0, f.T) / this.cfg.physics.tick;
+    const i = Math.min(f.path.length - 2, Math.floor(k));
+    const a = f.path[Math.max(0, i)];
+    const b = f.path[Math.max(0, i) + 1] ?? a;
+    const u = clamp(k - i, 0, 1);
+    const fade = 1 - ease(clamp(ta / FLY_BLEND, 0, 1));
+    return { x: a.x + (b.x - a.x) * u + f.off.x * fade, y: a.y + (b.y - a.y) * u + f.off.y * fade };
   }
 
   land(t) {
     const vt = this.vault;
-    this.mark = { mark: vt.height };
-    this.fly.landT = t;
-    this.track.lastHeight = this.shown(vt.height); // where the bar stopped
+    this.mark = vt.height == null ? { fail: true } : { mark: vt.height };
+    if (vt.height == null) this.failWhy = 'short of the bar';
+    this.fly.landT = this.fly.landT ?? t - this.fly.t0;
+    if (vt.barBody != null) this.track.lastHeight = vt.barBody; // where the bar stopped
     for (let i = 0; i < 14; i++) {
       this.puff.push({ x: this.hip.x + rand(-0.6, 0.6), y: this.cfg.mat.height, vx: rand(-0.6, 0.6), vy: rand(0.3, 1.2), life: rand(0.3, 0.6), r: rand(3, 7) });
     }
@@ -517,21 +523,22 @@ export class PoleVault {
     this.setState('landed');
   }
 
-  /** No press by the time it counted: you come off the pole. No height. */
-  balk(t) {
-    const sw = this.vault.sw ?? this.swingAt(this.vault.u);
-    this.balkFall = { t0: t, x: this.hip.x, y: this.hip.y, vx: 0.8, vy: 0.5, T: 0.6, poleT: t, phiEnd: sw.phi, cEnd: sw.c };
+  /** No height: no press by the time it counted, or let go before the plant. You come off and drop back to the runway. */
+  balk(t, why) {
+    const sw = this.vault?.sw ?? (this.vault ? this.swingAt(this.sim.hands) : null);
+    this.balkFall = { t0: t, x: this.hip.x, y: this.hip.y, vx: 0.8, vy: 0.5, T: 0.6, poleT: t, phiEnd: sw?.phi ?? this.cfg.pole.carryAngle, cEnd: sw?.c ?? this.L };
     this.mark = { fail: true };
+    this.failWhy = why;
     navigator.vibrate?.(60);
     this.setState('balk');
   }
 
   /**
-   * Held on past the release: you stall upside down on top of the pole and it
-   * topples back toward the runway with you (as in the original). No height.
+   * Held on: you come back down with the pole and it topples back toward the
+   * runway with you (as in the original). No height.
    */
   stall(t) {
-    const sw = this.vault.sw ?? this.swingAt(this.vault.u);
+    const sw = this.vault.sw ?? this.swingAt(this.sim.hands);
     this.releaseT = t;
     const fallT = Math.sqrt((2 * Math.max(0, this.hip.y - 0.5 * this.figH)) / G); // s to the runway
     this.balkFall = { t0: t, x: this.hip.x, y: this.hip.y, vx: -1.4, vy: 0, T: 1.1, poleT: t, phiEnd: sw.phi, cEnd: sw.c, stall: true, fallT, topPose: mirror(sw.pose) };
@@ -587,9 +594,9 @@ export class PoleVault {
     if (this.round >= this.cfg.rounds && this.liveField) this.startLateHits();
   }
 
-  /** A rival's speed at the plant (same physics as yours). */
+  /** A rival's speed into the plant zone (same running as yours; it holds through the zone). */
   rivalRunUp(rv) {
-    return runUpSpeed({ from: -this.cfg.runway, line: this.plantX, end: this.plantX, zoneDistance: this.cfg.zoneDistance, glide: this.cfg.glide, level: this.lv, cadence: rv.cadence });
+    return runUpSpeed({ from: -this.cfg.runway, line: this.plantX, end: this.plantX - this.cfg.zoneDistance, zoneDistance: this.cfg.zoneDistance, glide: this.cfg.glide, level: this.lv, cadence: rv.cadence });
   }
 
 
@@ -607,7 +614,10 @@ export class PoleVault {
   markDetail() {
     const vt = this.vault;
     if (this.mark?.fail || !vt) return this.failWhy ?? 'no press at the plant';
-    return `plant ${Math.round(vt.pq * 100)}% · release ${Math.round(vt.rq * 100)}% · ${(vt.v * 3.6).toFixed(0)} km/h`;
+    const when = (dt, early, late) => (Math.abs(dt) < 0.016 ? 'on time' : `${Math.abs(dt).toFixed(2)} s ${dt < 0 ? early : late}`);
+    const plant = `plant ${when(this.holdT - this.plantT, 'early', 'late')}`;
+    const letGo = this.idealT == null ? '' : ` · let go ${when(this.releaseT - this.idealT, 'early', 'late')}`;
+    return `${plant}${letGo} · ${(vt.v * 3.6).toFixed(0)} km/h`;
   }
 
   best(a) {
@@ -688,9 +698,11 @@ export class PoleVault {
 
   // ---------------------------------------------------------------- drawing
 
-  /** How far into the plant zone you are: 0 at its start, 1 at the plant. */
+  /** How far into the plant zone you are: 0 at its start, 1 at the plant (in time, once the physics knows when that is). */
   zoneProgress() {
     if (this.runUp.striding) return 0;
+    // The physics' plant: the spark reaches the tip as the tip reaches the box.
+    if (this.sim && this.plantDueT != null) return clamp((this.now - this.simT0) / Math.max(0.05, this.plantDueT - this.simT0), 0, 1);
     const start = this.plantX - this.cfg.zoneDistance;
     return clamp((this.runner.x - start) / (this.plantX - start), 0, 1);
   }
@@ -712,7 +724,7 @@ export class PoleVault {
         return lerpPose(carry, { ...run, arms: V.plantArms }, k);
       }
       case 'vault': {
-        const pose = (this.vault.sw ?? this.swingAt(this.vault.u)).pose;
+        const pose = (this.vault.sw ?? this.swingAt(this.sim.hands)).pose;
         const k = this.plantBlend(now);
         const from = this.plantFrom?.pose;
         return k < 1 && from ? lerpPose(wrapNear(from, pose), pose, k) : pose;
@@ -895,7 +907,7 @@ export class PoleVault {
       if (!this.runUp.striding) this.sparkS = p < sd ? null : (p - sd) / (1 - sd);
       this.poleTop = Math.min(a.y, b.y);
     } else if (this.state === 'vault') {
-      const sw = this.vault.sw ?? this.swingAt(this.vault.u);
+      const sw = this.vault.sw ?? this.swingAt(this.sim.hands);
       a = handPos(sx, y, H, pose, 0); // the swing hangs you from the top hand
       b = boxP;
       sag = Math.sqrt(Math.max(0, (3 * this.L * (this.L - sw.c)) / 8)) * pxPerM;
@@ -983,7 +995,7 @@ export class PoleVault {
     if (this.state === 'run' && !this.runUp.striding) s = this.sparkS;
     else if (this.state === 'vault' && this.releaseT == null) {
       const c0 = this.climbStart();
-      s = c0 == null ? 1 : 1 - clamp((this.now - c0) / releaseTarget(cfg, this.vault.v), 0, 1);
+      s = c0 == null || this.idealT == null ? 1 : 1 - clamp((this.now - c0) / Math.max(0.05, this.idealT - c0), 0, 1);
     }
     if (s != null) this.sparkAt = at(s * acc[N]);
     return { e, a, c, b, low, held: grip };
@@ -1065,8 +1077,8 @@ export class PoleVault {
     text(ctx, `Best ${best == null ? '—' : best.toFixed(2) + ' m'}`, view.w - 16 - s.r, 48 + s.t, { size: 15, align: 'right', color: 'rgba(255,255,255,0.85)', shadow: true });
     // Live height while in the air.
     if (this.state === 'fly' || this.state === 'landed') {
-      const h = this.state === 'fly' ? Math.min(this.peak / (this.cfg.flight.heightScale ?? 1), this.vault.height) : this.vault.height;
-      text(ctx, `${h.toFixed(2)} m`, view.w / 2, 40 + s.t, { size: 30, color: '#fff', shadow: true });
+      const h = this.vault.height == null ? null : this.state === 'fly' ? Math.min(Math.max(0, this.hip.y) * this.cfg.physics.markScale, this.vault.height) : this.vault.height;
+      if (h != null) text(ctx, `${h.toFixed(2)} m`, view.w / 2, 40 + s.t, { size: 30, color: '#fff', shadow: true });
     }
   }
 
@@ -1097,26 +1109,6 @@ export class PoleVault {
     const pulse = 0.6 + 0.4 * Math.sin(this.now * 5);
     text(ctx, this.liveField?.hint() ?? (last ? 'Tap to continue' : 'Tap for the next vault'), cx, 372, { size: 18, color: `rgba(255,255,255,${pulse})` });
   }
-}
-
-/**
- * The throw from `p0` that passes through `p1` and comes down to `p2` (x
- * increasing, gravity g): steady forward speed vx, and the arc's peak, the
- * time it peaks, crosses p1 and lands. Null if there's no such arc.
- */
-function arcThrough(p0, p1, p2, g) {
-  const a = p1.x - p0.x;
-  const b = p2.x - p0.x;
-  const d1 = p1.y - p0.y;
-  const d2 = p2.y - p0.y;
-  if (a <= 0.05 || b <= a + 0.05) return null;
-  const u2 = (2 * (b * d1 - a * d2)) / (g * a * b * (b - a)); // (1 / vx)²
-  if (!(u2 > 0)) return null;
-  const u = Math.sqrt(u2);
-  const vy = (d1 + 0.5 * g * a * a * u2) / (a * u);
-  const tPeak = Math.max(0, vy / g);
-  const peak = p0.y + vy * tPeak - 0.5 * g * tPeak * tPeak;
-  return { vx: 1 / u, arc: { peak, tPeak, tBar: a * u, T: b * u } };
 }
 
 /** A pole from its end `e` through the hands `a`, bending toward `c`, to the tip `b` (screen points). */

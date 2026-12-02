@@ -1,78 +1,75 @@
 /**
- * Pole vault rules, from footage of the original. Pure logic (no DOM), shared
- * by the game and tools/simulate.mjs.
+ * Pole vault rules: the layout and the rivals' vaults. Pure logic (no DOM),
+ * shared by the game and tools/simulate.mjs. The vault itself is physics, the
+ * original's approach: events/vaultPhysics.js.
  *
  * - Run-up: the 100m's green targets and runner physics, carrying the pole.
  * - Plant zone: `zoneDistance` m before the plant the pads turn orange and
- *   blink. Strides stop and you carry your speed; the pole comes down and a
- *   SPARK runs from your hands down the pole. It reaches the tip just as the
- *   tip plants in the box.
- * - At that moment press and HOLD both. How close to the plant you press is
- *   the PLANT quality (0 at `press.window` either side; no press within
- *   `press.miss` and you run through: no height).
- * - While you hold, the spark climbs back up the pole as you swing up it,
- *   starting at the plant (or at your press, if that came later). The swing
- *   runs on your speed: `swing.timeAt10` s at 10 m/s, a little quicker the
- *   faster you planted (× (10 / speed) ^ `swing.speedPower`, releaseTarget).
- *   Let go as the spark reaches your hands, at the very end of the pole,
- *   upside down at the top: the RELEASE quality. As in the original, late is
- *   punished hard (gone by `release.late` s late) and early less so (gone by
- *   `release.early` s early); hold on past
- *   `release.window` and you stall on the pole (a foul, poleVault.js). What
- *   you see is what's scored.
- * - Height cleared, from energy (vaultHeight): your speed at the plant turns
- *   into height, v² / 2g, and the pole gives back `height.eff` of it, times
- *   the release quality, less up to `height.plantLoss` for a missed plant.
- *   Plus `height.base` (little or none: as in the original, 70% of the speed
- *   gives under half the height). Never below `height.min`. Best of three
- *   counts.
+ *   blink. Strides stop and your speed holds; the pole comes down and a SPARK
+ *   runs from your hands down the pole, reaching the tip as it plants.
+ * - Press and HOLD both as the tip reaches the box. Earlier costs you
+ *   (physics.press); later, you've stopped against the pole and swing from
+ *   less (physics.late); not at all by `lateMiss` s after it and you've run
+ *   through: no height. Let go before the plant and you bail out.
+ * - While you hold, the bent pole throws you up and the spark climbs back up
+ *   it. Let go as it reaches your hands: that's the best moment for this
+ *   vault (bestRelease). Hold on and you come down with the pole: no height.
+ * - Your height is the lowest your body is over the bar. Best of three counts.
  */
+import { VaultSim, bestRelease } from './vaultPhysics.js';
 
-const G = 9.81;
+/** Where the bar and the mat are, for the physics. */
+export function vaultWorld(cfg) {
+  return { barX: cfg.uprightX, matFrom: cfg.mat.from, matHeight: cfg.mat.height };
+}
 
-/** Plant quality 0..1 from press time minus plant time (s). */
-export function pressQuality(err, p) {
-  return Math.max(0, 1 - Math.abs(err) / p.window);
+/** Where your hips are as the tip reaches the box (about: the physics decides), m from the box. */
+export function plantX(cfg) {
+  return -Math.sqrt(cfg.physics.pole.length ** 2 - cfg.pole.gripY ** 2);
+}
+
+/** Where the plant zone starts (m from the box): the physics takes over there. */
+export function zoneX(cfg) {
+  return plantX(cfg) - cfg.zoneDistance;
+}
+
+/** A new vault from the start of the zone at `v` m/s (body at `x0`, default the zone's start). */
+export function newVault(cfg, v, x0 = zoneX(cfg)) {
+  return new VaultSim(cfg.physics, { v, x0, world: vaultWorld(cfg) });
 }
 
 /**
- * Release quality 0..1 from how long the spark had been climbing when you let
- * go (s), planted at v m/s. Fitted to the original's heights: falls slowly at
- * first and then steeply, to 0 at `release.late` s late (curve
- * `release.latePower`) or `release.early` s early (`release.earlyPower`).
+ * A whole vault on its own, from the zone at `v`: the press `press` s from the
+ * plant (negative: early) and the release `release` s from the best moment
+ * (negative: early). Returns { mark (m, or null: no height), sim, best }.
  */
-export function releaseQuality(held, cfg, v) {
-  const r = cfg.release;
-  const e = held - releaseTarget(cfg, v);
-  const [reach, power] = e >= 0 ? [r.late, r.latePower] : [r.early, r.earlyPower];
-  return Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(e) / reach), power));
-}
-
-/** The best time to let go (s after the spark starts climbing), planted at v m/s: the swing's length, as the spark reaches your hands. */
-export function releaseTarget(cfg, v) {
-  const s = cfg.swing;
-  return s.timeAt10 * Math.pow(10 / Math.max(3, v), s.speedPower ?? 1);
-}
-
-/** Height cleared (m) for plant speed v (m/s) and the plant and release qualities (0..1). */
-export function vaultHeight({ v, pq, rq }, cfg) {
-  const h = cfg.height;
-  const plant = 1 - h.plantLoss * (1 - pq);
-  return Math.max(h.min, h.base + (h.eff * rq * plant * v * v) / (2 * G));
+export function vaultWith(cfg, v, { press = 0, release = 0 } = {}) {
+  const tick = cfg.physics.tick;
+  const probe = newVault(cfg, v);
+  while (probe.phase === 'approach' && probe.ticks < 600) probe.step();
+  if (probe.plantTick == null) return { mark: null, sim: probe, best: null };
+  const sim = newVault(cfg, v);
+  sim.runTo(Math.max(0, probe.plantTick + Math.round(press / tick)));
+  if (press > cfg.lateMiss || !sim.press()) return { mark: null, sim, best: null };
+  const best = bestRelease(sim);
+  if (!best) return { mark: null, sim: sim.runOut(), best: null };
+  sim.runTo(Math.max(sim.ticks, best.tick + Math.round(release / tick)));
+  sim.release();
+  sim.runOut();
+  return { mark: sim.mark, sim, best };
 }
 
 const rand = (a, b, rng) => a + (b - a) * rng();
 
 /**
- * One rival's vault through the same rules as the player: a run-up with the
- * rival's pace (`makeRunUp` returns the speed at the plant), a press within
- * ±`pressErr` s of the plant and a release within ±`releaseErr` s of the
- * spark's climb. Now and then they miss the plant: no height.
+ * One rival's vault through the same physics as the player's: a run-up with
+ * the rival's pace (`makeRunUp` returns the speed into the zone), a press
+ * within ±`pressErr` s of the plant and a release within ±`releaseErr` s of the
+ * best moment. Now and then they miss the plant: no height.
  */
 export function rivalVault(level, cfg, makeRunUp, rng = Math.random) {
   const v = makeRunUp();
   if (rng() < level.missChance) return { fail: true }; // missed the plant
-  const pq = pressQuality(rand(-level.pressErr, level.pressErr, rng), cfg.press);
-  const rq = releaseQuality(releaseTarget(cfg, v) + rand(-level.releaseErr, level.releaseErr, rng), cfg, v);
-  return { mark: vaultHeight({ v, pq, rq }, cfg) };
+  const { mark } = vaultWith(cfg, v, { press: rand(-level.pressErr, level.pressErr, rng), release: rand(-level.releaseErr, level.releaseErr, rng) });
+  return mark == null ? { fail: true } : { mark };
 }

@@ -1,5 +1,4 @@
 import { CONFIG } from '../config.js';
-import { releaseTarget } from '../events/poleVaultRules.js';
 import { gearFor, idealThrow } from '../events/cyclingRules.js';
 
 /**
@@ -199,15 +198,14 @@ const BOTS = {
         const ru = s.runUp;
         const { L, R } = ru.pads;
         if ((s.state === 'ready' || s.state === 'run') && ru.striding && !ru.gliding) stride(ru.judge, ru.pads, t, dt, pad);
-        // Press and hold as the spark reaches the tip: the plant.
-        if (!pressed && ((s.state === 'run' && !ru.striding && s.runner.v > 0.5 && (s.plantX - s.runner.x) / s.runner.v <= 0.03) || s.state === 'vault')) {
+        // Press and hold as the spark reaches the tip: the plant (within its physics step: on time).
+        if (!pressed && ((s.state === 'run' && s.plantDueT != null && t >= s.plantDueT + 0.004) || s.state === 'vault')) {
           both(pad, L.home, R.home, t, null);
           pressed = true;
         }
         // Let go as the spark climbs back to your hands.
-        if (pressed && !released && s.state === 'vault' && s.vault) {
-          const c0 = s.climbStart();
-          if (c0 != null && t + dt >= c0 + releaseTarget(s.cfg, s.vault.v) - 0.01) {
+        if (pressed && !released && s.state === 'vault' && s.idealT != null) {
+          if (t + dt >= s.idealT - 0.01) {
             pad.up('L', t);
             pad.up('R', t + 0.01);
             released = true;
@@ -218,8 +216,7 @@ const BOTS = {
         const ru = s.runUp;
         if (s.state === 'ready' || (s.state === 'run' && ru.striding)) return { icon: 'tap', text: 'Tap the green targets to run up' };
         if (s.state === 'run' && s.holdT == null) return { icon: 'spark', text: 'A spark runs down the pole: when it hits the tip, press and hold both' };
-        const c0 = s.state === 'vault' && s.vault ? s.climbStart() : null;
-        const letGo = c0 != null && s.now >= c0 + releaseTarget(s.cfg, s.vault.v) - 0.4; // a beat before the release
+        const letGo = s.state === 'vault' && s.idealT != null && s.now >= s.idealT - 0.4; // a beat before the release
         if ((s.state === 'run' || s.state === 'vault') && s.releaseT == null && !letGo) return { icon: 'hold', text: 'Hold on: the spark climbs back up the pole…' };
         if (s.state === 'vault' || s.state === 'fly' || s.state === 'air') return { icon: 'letgo', text: '…and let go as it reaches your hands' };
         return { badge: '×3', text: 'Three vaults. Your best height counts' };

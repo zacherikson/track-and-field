@@ -11,7 +11,6 @@ import * as S from './helpers/scenes.mjs';
 import { run100, runUpLJ } from './helpers/strideRuns.mjs';
 import { CONFIG } from '../src/config.js';
 import { blinkLit } from '../src/render/pads.js';
-import { releaseTarget, releaseQuality, pressQuality } from '../src/events/poleVaultRules.js';
 import { BrawlControls } from '../src/brawl/controls.js';
 import { seededRandom } from '../src/core/random.js';
 import { replayMark } from '../src/online/ghost.js';
@@ -151,59 +150,79 @@ test('#12 lean: stray stride taps as the zone begins (L -0.05..0.03, R 0.08..0.1
 // ---------------------------------------------------------------- pole vault
 
 const P = S.plantOffset(); // s from the pads lighting to the plant, at the scenes' speed
-/** Held too long: the release is forced this long after the spark starts climbing, planted at v m/s. */
-const forcedAfter = (v) => releaseTarget(CONFIG.poleVault, v) + CONFIG.poleVault.release.window;
+const TICK = CONFIG.poleVault.physics.tick;
 
 function vault(schedule, o) {
   const { sc, rig, z } = S.poleVaultAt(o);
   schedule(rig, z);
   rig.runUntil(() => sc.state === 'fly' || sc.state === 'balk' || sc.state === 'landed', 5);
-  return { sc, z, hold: sc.holdT == null ? null : sc.holdT - z, release: sc.releaseT == null ? null : sc.releaseT - z };
+  return { sc, rig, z, hold: sc.holdT == null ? null : sc.holdT - z, release: sc.releaseT == null ? null : sc.releaseT - z };
 }
 
-test('#13 pole vault: a tap, 0.5 s or 2 s hold at the plant plants; release when both thumbs are up; held too long, a foul (or with heldFoul off, forced with quality 0)', () => {
+/** The whole vault, to the result. */
+function vaultMark(schedule, o) {
+  const v = vault(schedule, o);
+  const { sc } = v;
+  if (sc.state === 'fly') v.rig.runUntil(() => sc.state === 'landed', 5);
+  return { ...v, mark: sc.state === 'balk' ? null : sc.vault?.height ?? null };
+}
+
+/** When to let go for the best vault (s after the pads lit), pressing at `press`. */
+function idealAfter(press) {
+  const { sc, rig, z } = S.poleVaultAt();
+  both(rig, z + press, null);
+  rig.runUntil(() => sc.idealT != null, 5);
+  return sc.idealT - z;
+}
+
+test('#13 pole vault: a tap or a 0.5 s hold at the plant plants; release when both thumbs are up; held on, you come down with the pole', () => {
   // Released when the second thumb comes up (both() lifts them 0.01 s apart, as it pressed them).
   let v = vault((rig, z) => both(rig, z + P, 0.08));
   near(v.hold, P + 0.01);
   near(v.release, P + 0.09);
+  assert.equal(v.sc.state, 'fly');
   v = vault((rig, z) => both(rig, z + P, 0.5));
   near(v.hold, P + 0.01);
   near(v.release, P + 0.51);
-  assert.ok(CONFIG.poleVault.release.heldFoul);
-  v = vault((rig, z) => both(rig, z + P, 2));
+  assert.equal(v.sc.state, 'fly');
+  v = vault((rig, z) => both(rig, z + P, 4));
   near(v.hold, P + 0.01);
-  inStep(v.release, P + 0.01 + forcedAfter(v.sc.vault.v), 'stalled on the pole');
   assert.equal(v.sc.state, 'balk');
   assert.deepEqual(v.sc.mark, { fail: true });
-  withConfig(CONFIG.poleVault.release, { heldFoul: 0 }, () => {
-    v = vault((rig, z) => both(rig, z + P, 2));
-    inStep(v.release, P + 0.01 + forcedAfter(v.sc.vault.v), 'forced release');
-    assert.equal(v.sc.vault.rq, 0);
-    assert.notEqual(v.sc.state, 'balk');
-  });
+  assert.equal(v.sc.failWhy, 'held on too long');
 });
 
-test('#14 pole vault: a hold started before the plant window plants as it opens (no balk); scored as pressed then, or on time with earlyHoldOnTime', () => {
-  // The 2 s hold is just "held"; holding too long is #13's business.
-  withConfig(CONFIG.poleVault.release, { heldFoul: 0 }, test14);
+test('#14 pole vault: thumbs held from before the zone press as it starts (early: it costs height)', () => {
+  const [i0, iP] = [idealAfter(0), idealAfter(P)];
+  const early = vaultMark((rig, z) => both(rig, z - 0.3, 0.3 + i0));
+  assert.ok(Math.abs(early.hold) <= TICK, `hold ${early.hold} vs the zone at 0`);
+  const onTime = vaultMark((rig, z) => both(rig, z + P - 0.01, iP - P));
+  assert.ok(onTime.mark > 0, `on time ${onTime.mark}`);
+  assert.ok(early.mark == null || early.mark < onTime.mark - 0.5, `early ${early.mark} vs on time ${onTime.mark}`);
 });
-function test14() {
-  assert.equal(CONFIG.poleVault.press.earlyHoldOnTime, false);
-  const early = CONFIG.poleVault.press.miss + 0.12; // held from before the window opens
-  let v = vault((rig, z) => both(rig, z + P - early, 2));
-  assert.notEqual(v.sc.state, 'balk');
-  assert.ok(Math.abs(v.hold - (P - CONFIG.poleVault.press.miss)) < 0.03, `hold ${v.hold} vs window open ${P - CONFIG.poleVault.press.miss}`);
-  near(v.sc.vault.pq, pressQuality(-CONFIG.poleVault.press.miss, CONFIG.poleVault.press), 0.05, 'scored as pressed as the window opens');
-  assert.ok(!v.sc.mark?.fail);
-  withConfig(CONFIG.poleVault.press, { earlyHoldOnTime: true }, () => {
-    v = vault((rig, z) => both(rig, z + P - early, 2));
-  });
-  assert.notEqual(v.sc.state, 'balk');
-  near(v.hold, v.sc.plantT - v.z);
-  assert.equal(v.sc.vault.pq, 1);
-}
 
-test('#15 pole vault: left thumb from the run-up, right pressed in the window: plant', () => {
+test('#14b pole vault: the plant, the original\'s way: early costs height for every bit of pole short of the box, a little late costs little', () => {
+  const at = (dt) => {
+    const ideal = idealAfter(P + dt - 0.01);
+    return vaultMark((rig, z) => both(rig, z + P + dt - 0.01, ideal - (P + dt - 0.01))).mark;
+  };
+  const m0 = at(0);
+  const early = at(-0.125);
+  const late = at(0.125);
+  assert.ok(m0 > 0 && early < m0 && late < m0, `on time ${m0}, early ${early}, late ${late}`);
+  assert.ok(m0 - early > m0 - late, `early costs more: ${m0 - early} vs late ${m0 - late}`);
+  assert.ok(m0 - at(-0.0625) > 0.1, 'two steps early already costs');
+});
+
+test('#14c pole vault: no press by lateMiss after the plant: you run through, no height', () => {
+  const v = vault(() => {});
+  assert.equal(v.sc.state, 'balk');
+  assert.deepEqual(v.sc.mark, { fail: true });
+  assert.equal(v.sc.failWhy, 'no press at the plant');
+  near(v.sc.stateT - v.sc.plantT, CONFIG.poleVault.lateMiss, 2 * STEP);
+});
+
+test('#15 pole vault: left thumb from the run-up, right pressed in the zone: plant', () => {
   const before = (rig) => rig.at(rig.time + 0.005, down(1, LX)); // a stride (it changes your speed, so the plant: dry run first)
   const real = Math.random;
   let P1, v;
@@ -220,54 +239,35 @@ test('#15 pole vault: left thumb from the run-up, right pressed in the window: p
 });
 
 test('#15c pole vault: one thumb coming up (a slip, or the last stride lifting) is not a release; both off is', () => {
-  const climb = releaseTarget(CONFIG.poleVault, S.poleVaultAt().sc.runner.v);
   // Left still down from a stride, right pressed at the plant, left lifts straight after.
-  let v = vault((rig, z) => rig.at(z + P - 0.1, down(1, LX)).at(z + P, down(2, RX)).at(z + P + 0.06, up(1, LX)).at(z + P + 1.5, up(2, RX)));
-  assert.ok(v.release > P + 0.5, `released at ${v.release} (plant ${P})`);
+  let v = vault((rig, z) => rig.at(z + P - 0.1, down(1, LX)).at(z + P, down(2, RX)).at(z + P + 0.06, up(1, LX)).at(z + P + 0.7, up(2, RX)));
+  near(v.release, P + 0.7);
   // Both pressed, one slips up and back down.
-  v = vault((rig, z) => rig.at(z + P, down(1, LX), down(2, RX)).at(z + P + 0.1, up(1, LX)).at(z + P + 0.15, down(3, LX)).at(z + P + 1.5, up(2, RX), up(3, LX)));
-  assert.ok(v.release > P + 0.5, `released at ${v.release} (plant ${P})`);
-  assert.ok(climb > 0);
+  v = vault((rig, z) => rig.at(z + P, down(1, LX), down(2, RX)).at(z + P + 0.1, up(1, LX)).at(z + P + 0.15, down(3, LX)).at(z + P + 0.7, up(2, RX), up(3, LX)));
+  near(v.release, P + 0.7);
 });
 
-test('#15d pole vault: let go early and you come off the pole then (not before flight.leaveFrom of the swing)', () => {
-  const dry = S.poleVaultAt();
-  dry.rig.runUntil(() => dry.sc.plantT != null, 5);
-  const climb = releaseTarget(CONFIG.poleVault, dry.sc.vault.v);
-  // Half way to the top: off the pole at about that point, well short of the top.
-  let v = vault((rig, z) => both(rig, z + P, 0.6 * climb));
-  assert.equal(v.sc.state, 'fly');
-  assert.ok(v.sc.vault.u > 0.5 && v.sc.vault.u < 0.75, `left the pole at u ${v.sc.vault.u}`);
-  // Let go at once: you still ride it to leaveFrom.
-  v = vault((rig, z) => both(rig, z + P, 0.05));
-  assert.ok(Math.abs(v.sc.vault.u - CONFIG.poleVault.flight.leaveFrom) < 0.05, `left the pole at u ${v.sc.vault.u}`);
-  // On time: at the top.
-  v = vault((rig, z) => both(rig, z + P, climb));
-  assert.ok(v.sc.vault.u > 0.97, `left the pole at u ${v.sc.vault.u}`);
+test('#15d pole vault: let go before the plant and you bail out: no height', () => {
+  const v = vault((rig, z) => both(rig, z + P - 0.3, 0.1));
+  assert.equal(v.sc.state, 'balk');
+  assert.deepEqual(v.sc.mark, { fail: true });
+  assert.equal(v.sc.failWhy, 'let go before the plant');
 });
 
-test('#15b pole vault: letting go as the spark reaches your hands is a full release, on time or pressed early', () => {
-  // The swing (and the spark's climb) is quicker the faster you plant.
-  assert.ok(releaseTarget(CONFIG.poleVault, 12) < releaseTarget(CONFIG.poleVault, 9));
-  const dry = S.poleVaultAt();
-  dry.rig.runUntil(() => dry.sc.plantT != null, 5);
-  const climb = releaseTarget(CONFIG.poleVault, dry.sc.vault.v); // the swing at the scenes' plant speed
-  const tol = 0.02; // quality lost to the step the plant falls in
-  // On time: the spark climbs from the plant.
-  let v = vault((rig, z) => both(rig, z + P, climb));
-  assert.ok(v.sc.vault.rq >= 1 - tol, `on time rq ${v.sc.vault.rq}`);
-  // Pressed 0.15 s early: the spark still runs down to the box first, then climbs from the plant.
-  v = vault((rig, z) => both(rig, z + P - 0.15, 0.15 + climb));
-  assert.ok(v.sc.vault.rq >= 1 - tol, `early rq ${v.sc.vault.rq}`);
-  // Let go when the spark is only halfway up: a weak release.
-  v = vault((rig, z) => both(rig, z + P, climb / 2));
-  assert.ok(v.sc.vault.rq < 0.75, `halfway rq ${v.sc.vault.rq}`);
-  // The release falls off either side, to nothing at release.late late and release.early early.
-  const vt = dry.sc.vault.v;
-  const R = CONFIG.poleVault.release;
-  const q = (e) => releaseQuality(climb + e, CONFIG.poleVault, vt);
-  assert.ok(q(0.1) > q(0.2) && q(0.2) > q(R.late * 0.9) && q(R.late) < 1e-9, `late ${q(0.1)} ${q(0.2)} ${q(R.late)}`);
-  assert.ok(q(-0.1) > q(-0.3) && q(-0.3) > q(-R.early * 0.9) && q(-R.early) < 1e-9, `early ${q(-0.1)} ${q(-0.3)} ${q(-R.early)}`);
+test('#15b pole vault: letting go as the spark reaches your hands is the best vault; late costs more than early', () => {
+  const ideal = idealAfter(P - 0.01);
+  assert.ok(ideal - P > 0.4 && ideal - P < 1.2, `the best release ${ideal - P} s after the plant`);
+  const let_ = (dt) => vaultMark((rig, z) => both(rig, z + P - 0.01, ideal - P + dt)).mark;
+  const best = let_(0);
+  const early = let_(-0.125);
+  const late = let_(0.125);
+  assert.ok(best > 0 && best >= early && best >= late, `best ${best}, early ${early}, late ${late}`);
+  assert.ok(best - late > best - early, `late costs more: ${best - late} vs early ${best - early}`);
+  // The spark is at the tip at the plant, and at your hands at the best moment.
+  const { sc, rig, z } = S.poleVaultAt();
+  both(rig, z + P - 0.01, null);
+  rig.runUntil(() => sc.state === 'vault', 5);
+  assert.ok(Math.abs(sc.idealT - z - ideal) < 1e-6);
 });
 
 // ---------------------------------------------------------------- javelin
@@ -346,7 +346,8 @@ test('#18 keyboard: Space held 2 s works as a 2 s two-thumb hold in every event'
   }
   const v = vault(space(P));
   near(v.hold, P);
-  inStep(v.release, P + forcedAfter(v.sc.vault.v), 'pole vault forced release');
+  near(v.release, P + 2); // let go with the key: a very late release, still on the pole
+  assert.equal(v.sc.state, 'fly');
   const j = javelin(space(0.5), { v: 6 });
   near(j.hold, 0.5);
   near(j.letGo, 2.5);
@@ -380,7 +381,7 @@ test('#20 a press while the pads are blinked off still counts', () => {
   // Pole vault: the latest off-phase moment before the plant.
   let tp = P - 0.02;
   while (blinkLit(tp, CONFIG.poleVault.blink)) tp -= 0.01;
-  assert.ok(P - tp < CONFIG.poleVault.press.miss - 0.02, `${tp} is inside the plant window`);
+  assert.ok(tp > 0, `${tp} is inside the plant zone`);
   near(vault((rig, z) => both(rig, z + tp, 0.1)).hold, tp + 0.01, 1e-6, 'pole vault');
   off(0.4, CONFIG.dip.blink);
   for (const [name, race] of RACES) inStep(leanAt(race, (rig, z) => both(rig, z + 0.4, 0.08)), 0.41, name);

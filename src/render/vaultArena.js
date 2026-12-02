@@ -84,21 +84,26 @@ export class VaultRenderer extends RunwayRenderer {
     }
   }
 
-  /** One upright (yellow post) at depth z, from the ground to above the drawn world record. */
+  /** Where a vault of `mark` m crosses the bar: your body's height there (vaultPhysics.js). */
+  drawnHeight(mark) {
+    return mark / (this.cfg.physics?.markScale ?? 1);
+  }
+
+  /** One upright (yellow post) at depth z, from the ground to above the drawn world record and the bar. */
   drawPost(ctx, view, camera, z, labels) {
     const x = this.cfg.uprightX;
     const base = this.point(camera, view, x, z, 0);
-    const top = this.point(camera, view, x, z, Math.max(7.4, (this.record ?? 0) * (this.cfg.flight?.heightScale ?? 1) + 0.5));
+    const top = this.point(camera, view, x, z, Math.max(7.4, this.drawnHeight(this.record ?? 0) + 0.5, (this.bar ?? 0) + 0.5));
     const w = Math.max(3, 0.07 * this.hPx(camera, z));
     ctx.fillStyle = this.venue.upright.post;
     ctx.fillRect(base.x - w / 2, top.y, w, base.y - top.y);
     ctx.fillStyle = this.venue.upright.shade;
     ctx.fillRect(base.x + w / 2 - 1, top.y, 1, base.y - top.y);
     if (!labels) return;
-    // The world record on the far post (as in the original), where a record vault is drawn: the
-    // vault is drawn flight.heightScale higher than its mark, so no meter marks (they'd be wrong).
+    // The world record on the far post (as in the original), where a record vault crosses it: your
+    // body flies higher than your mark (physics.markScale), so no meter marks (they'd be wrong).
     if (this.record != null) {
-      const wr = this.point(camera, view, x, z, this.record * (this.cfg.flight?.heightScale ?? 1));
+      const wr = this.point(camera, view, x, z, this.drawnHeight(this.record));
       ctx.fillStyle = '#e8281e';
       ctx.fillRect(wr.x + w / 2, wr.y - 7, 24, 14);
       text(ctx, 'WR', wr.x + w / 2 + 12, wr.y, { size: 10, color: '#fff' });

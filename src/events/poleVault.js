@@ -366,7 +366,12 @@ export class PoleVault {
         const b = this.simAt('body', end);
         r.x = b.x; // the physics carries you in
         this.hip = { x: b.x, y: 0.5 * this.figH + b.y };
-        if (this.sim.plantTick != null) this.plant(this.simT0 + this.sim.plantTick * cfg.physics.tick);
+        if (this.sim.plantTick != null) {
+          // The plant step lifts the body to the hands: blend into the swing from just before it.
+          const p = this.simPrev?.body;
+          if (p) this.hip = { x: p.x, y: 0.5 * this.figH + p.y };
+          this.plant(this.simT0 + this.sim.plantTick * cfg.physics.tick, end);
+        }
       }
     } else if (this.state === 'vault') {
       const vt = this.vault;
@@ -422,12 +427,14 @@ export class PoleVault {
   /** 0 at the plant .. 1 once the swing has fully taken over from the run (PLANT_BLEND s). */
   plantBlend(t) {
     if (!this.plantFrom) return 1;
-    return ease(clamp((t - this.plantT) / PLANT_BLEND, 0, 1));
+    return ease(clamp((t - (this.plantShownT ?? this.plantT)) / PLANT_BLEND, 0, 1));
   }
 
-  plant(t) {
+  /** The tip reached the box at t (the physics' step); `shownT`: now, when the swing starts to be drawn. */
+  plant(t, shownT = t) {
     const h = this.sim.hands;
     this.plantT = t;
+    this.plantShownT = shownT;
     this.stats.topSpeed = Math.max(this.stats.topSpeed, this.sim.v);
     this.vault = { v: this.sim.v, u: 0, phi0: Math.atan2(h.y, -h.x), sw: null, height: null, barBody: null };
     this.kickLeft = this.cfg.camera.plantKick ?? 0; // the jolt as the pole bites (followCamera)
@@ -449,13 +456,13 @@ export class PoleVault {
     const s = this.sim;
     const path = [{ ...s.body }];
     let tBar = null;
-    let landT = null;
+    let landAt = null; // s after leaving the pole that you touch down
     const run = s.clone();
     while (!run.over && path.length < 600) {
       run.step();
       path.push({ ...run.body });
       if (tBar == null && run.body.x >= this.cfg.uprightX) tBar = (path.length - 1) * tick;
-      if (run.landed && landT == null) landT = (path.length - 1) * tick;
+      if (run.landed && landAt == null) landAt = (path.length - 1) * tick;
     }
     vt.height = run.mark;
     vt.barBody = run.barBody;
@@ -463,7 +470,9 @@ export class PoleVault {
     const body0 = path[0];
     const sw = vt.sw ?? this.swingAt(s.hands);
     this.fly = {
-      t0: t, path, T, tBar, landT, weak: run.mark == null,
+      t0: t, path, T, tBar, landAt, weak: run.mark == null,
+      landX: path[path.length - 1].x, // where you come to rest (the camera settles there)
+      landT: null, // when you landed (game time), set by land()
       off: { x: this.hip.x - body0.x, y: this.hip.y - body0.y },
       poleT: t, phiEnd: sw.phi, cEnd: sw.c,
       topPose: mirror(this.state === 'vault' && this.lastPose ? this.lastPose : sw.pose), // as drawn (the hands as they held the pole)
@@ -477,7 +486,7 @@ export class PoleVault {
     const f = this.fly;
     if (f.track) return f.track;
     const V = VAULT_POSES;
-    const T = f.landT ?? f.T;
+    const T = f.landAt ?? f.T;
     const keys = f.weak || f.tBar == null
       ? [[0, f.topPose], [T * 0.3, V.turn], [T * 0.65, V.drop], [T, V.landBack]] // dropping off the top
       : this.overBarKeys(f.topPose, Math.max(0.2, Math.min(f.tBar, T - 0.4)), T); // face down over the bar as you cross it, time left to land
@@ -514,7 +523,7 @@ export class PoleVault {
     const vt = this.vault;
     this.mark = vt.height == null ? { fail: true } : { mark: vt.height };
     if (vt.height == null) this.failWhy = 'short of the bar';
-    this.fly.landT = this.fly.landT ?? t - this.fly.t0;
+    this.fly.landT = t;
     if (vt.barBody != null) this.track.lastHeight = vt.barBody; // where the bar stopped
     for (let i = 0; i < 14; i++) {
       this.puff.push({ x: this.hip.x + rand(-0.6, 0.6), y: this.cfg.mat.height, vx: rand(-0.6, 0.6), vy: rand(0.3, 1.2), life: rand(0.3, 0.6), r: rand(3, 7) });
@@ -1077,7 +1086,7 @@ export class PoleVault {
     text(ctx, `Best ${best == null ? '—' : best.toFixed(2) + ' m'}`, view.w - 16 - s.r, 48 + s.t, { size: 15, align: 'right', color: 'rgba(255,255,255,0.85)', shadow: true });
     // Live height while in the air.
     if (this.state === 'fly' || this.state === 'landed') {
-      const h = this.vault.height == null ? null : this.state === 'fly' ? Math.min(Math.max(0, this.hip.y) * this.cfg.physics.markScale, this.vault.height) : this.vault.height;
+      const h = this.vault.height == null ? null : this.state === 'fly' ? Math.min(Math.max(0, this.peak) * this.cfg.physics.markScale, this.vault.height) : this.vault.height;
       if (h != null) text(ctx, `${h.toFixed(2)} m`, view.w / 2, 40 + s.t, { size: 30, color: '#fff', shadow: true });
     }
   }

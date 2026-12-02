@@ -270,6 +270,21 @@ test('#15b pole vault: letting go as the spark reaches your hands is the best va
   assert.ok(Math.abs(sc.idealT - z - ideal) < 1e-6);
 });
 
+test('#15e pole vault: no pop at the plant, and the camera stays on the mat after you land (a late plant and release, as played)', () => {
+  const { sc, rig, z } = S.poleVaultAt({ v: 10.5 });
+  both(rig, z + P + 0.11, 1.0);
+  let before = null; // hips just before the swing takes over
+  let worst = 0;
+  rig.runUntil(() => {
+    if (sc.state === 'run') before = sc.hip.y;
+    else if (sc.state === 'vault' && sc.now - sc.plantShownT < 0.1) worst = Math.max(worst, sc.hip.y - before);
+    return sc.state === 'mark';
+  }, 10);
+  assert.ok(worst < 0.15, `the hips jumped ${worst} m at the plant`);
+  assert.ok(Number.isFinite(sc.camera.x), `camera ${sc.camera.x}`);
+  assert.ok(Math.abs(sc.camera.x - sc.fly.landX) < 4, `camera ${sc.camera.x} vs landing ${sc.fly.landX}`);
+});
+
 // ---------------------------------------------------------------- javelin
 
 function javelin(schedule, o) {

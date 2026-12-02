@@ -6,6 +6,23 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.23.1 — The vault stays on screen
+Fixes for 1.23.0's pole vault (`src/events/poleVault.js`), found in a
+recording from a phone.
+- **No pop at the plant:** the plant step lifts the physics' body to the
+  hands, and the swing blended in from there, so the vaulter jumped about a
+  metre for a frame or two and dropped back (it looked like flickering). It
+  now blends from where you were just before the plant, from when the swing
+  is first drawn.
+- **The camera stays on the mat after you land:** it followed a landing spot
+  1.23.0 no longer recorded, lost its place and showed an empty field with
+  the vaulter at the edge. The landing pose's clock was off too (you stood
+  straight up).
+- **The height in the air climbs to your mark and holds** instead of counting
+  down as you fall.
+- `test/orangePad.test.mjs` #15e plays a late plant and release and checks
+  both.
+
 ## 1.23.0 — The pole vault is physics, the original's way
 The vault no longer picks a height from a formula and animates a swing to
 fit it: a little simulation throws you, the way Playman Summer Games 3's

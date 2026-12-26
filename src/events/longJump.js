@@ -20,6 +20,7 @@ import { flow } from '../flow.js';
 import { Venue, FIELD_DEPTH } from '../brawl/venue.js';
 import { startFieldLateHits, fieldLateStep, fieldLateRender } from '../brawl/fieldLateHits.js';
 import { FieldGhost } from '../online/fieldGhost.js';
+import { FieldReplay, tallOf } from './fieldReplay.js';
 import { LiveField } from '../online/liveField.js';
 import * as audio from '../core/audio.js';
 
@@ -51,7 +52,7 @@ const SINK = 0.035; // figure heights: how deep in the sand you sit
  * - You land in the sand, sit, get up; your mark (or FOUL) is shown. Tap to go on.
  *
  * States: 'ready' (standing, first target up) → 'run' → 'air' → 'landed' →
- * 'mark' (banner) → next round, or results after the last. A run-through
+ * ['replay' (fieldReplay.js)] → 'mark' (banner) → next round, or results after the last. A run-through
  * without jumping, or a takeoff over the line: 'overrun' → 'mark' (FOUL).
  */
 export class LongJump {
@@ -83,6 +84,7 @@ export class LongJump {
     if (this.liveField) this.rivals = this.liveField.people; // live: just the other players, so every phone has the same results
     else if (!hasRivals()) this.rivals = []; // Training: just you (and your ghost)
     this.ghost = new FieldGhost(this.ev, this.liveField);
+    this.replay = new FieldReplay(this);
     this.onResize(this.game.view);
     this.startRound();
   }
@@ -123,10 +125,15 @@ export class LongJump {
     this.track.specks = this.sand.specks;
     this.track.footmarks = [];
     this.airPose = null; // the pose you were in as the stretch, or the landing, began
+    this.replay.reset();
     this.ghost.startAttempt(t);
     this.liveField?.begin();
     this.setState('ready');
     this.camera.snapTo(this.runner.x);
+  }
+
+  buzz(ms) {
+    navigator.vibrate?.(ms);
   }
 
   setState(s) {
@@ -157,11 +164,16 @@ export class LongJump {
   update(dt, t) {
     if (this.liveField?.update(dt, t)) return; // live: waiting for a round, or for the others
     if (this.after) return fieldLateStep(this, dt, t); // after your last jump
+    if (this.state === 'overrun' || this.state === 'landed') this.replay.prepare();
     const end = t + dt;
     for (const e of this.game.input.consume(end)) {
       if (e.type === 'down' && this.hitExit(e)) return flow.menu(this.game);
       if (e.type === 'key' && e.code === 'Escape') return flow.menu(this.game);
       this.thumbs.track(e, (x) => this.mapInput(x)); // every press and lift, strides too
+      if (this.state === 'replay') {
+        if (this.replay.skippable && (e.type === 'down' || e.type === 'key')) this.endReplay();
+        continue;
+      }
       if (this.state === 'mark') {
         if (end - this.stateT > 0.4 && (e.type === 'down' || (e.type === 'key' && (e.code === 'Enter' || e.code === 'Space')))) return this.next();
         continue;
@@ -182,6 +194,11 @@ export class LongJump {
         } else if (e.t < grace && (snap || this.thumbs.both(j.t0 + 1e-6) != null)) this.stretchEarly(e.t);
       }
     }
+    if (this.state === 'replay') {
+      if (this.replay.update(dt, t)) this.endReplay();
+      return;
+    }
+    if (this.state === 'mark' && this.replay.beginLive(t)) return this.setState('replay');
     this.holdGates(end);
     this.simulate(dt, t);
     this.runUp.update(end);
@@ -298,7 +315,7 @@ export class LongJump {
     j.y = 0;
     this.mark = j.path.mark == null ? { foul: true } : { mark: j.path.mark }; // short of the line: no mark
     if (!this.mark.foul) this.lines.result(this.mark.mark, t + 0.4); // once the splash is over
-    navigator.vibrate?.(30);
+    this.buzz(30);
     this.setState('landed');
   }
 
@@ -337,7 +354,7 @@ export class LongJump {
     j.flopped = true;
     const H = CONFIG.figure.height;
     j.dug.face = [j.x + 0.1 * H, j.x + 0.85 * H];
-    navigator.vibrate?.(30);
+    this.buzz(30);
     if (!this.inPit(j.x + 0.5 * H)) return;
     this.sand.burst(j.x + 0.5 * H, this.cfg.landing.splash * 0.5, { up: 4, along: 1.5, spread: 0.6 });
     this.sand.haze(j.x + 0.6 * H, 6, { along: 1, spread: 0.6 });
@@ -358,11 +375,20 @@ export class LongJump {
     this.ghost.endAttempt(this.mark);
     this.liveField?.result(this.mark);
     const cfg = this.cfg;
-    for (const rv of this.rivals) {
-      if (rv.live) continue; // another player: their marks come from their phone
-      const level = { ...this.lv, cadence: [rv.cadence, rv.cadence] };
-      rv.jumps.push(rivalJump(level, cfg, (runway) => this.rivalRunUp(rv, runway)));
-    }
+    this.replay.tryAll();
+    if (!this.liveField && this.replay.begin(this.now)) return this.setState('replay');
+    this.showMarks();
+  }
+
+  /** The replay's over (or skipped): the marks. */
+  endReplay() {
+    this.replay.end();
+    if (this.liveField) this.setState('mark'); // it was in the wait for the next round
+    else this.showMarks();
+  }
+
+  /** Everyone's marks so far; after your last, the late hits. */
+  showMarks() {
     if (this.round >= this.cfg.rounds) {
       this.lines.hold(fieldBest([this.player, ...this.rivals], (a) => this.best(a)));
       this.track.lines = this.lines.at(this.now);
@@ -370,6 +396,91 @@ export class LongJump {
     this.setState('mark');
     // Your last jump: up on your feet in the sand, the late hits start (brawl/fieldLateHits.js).
     if (this.round >= this.cfg.rounds) startFieldLateHits(this, this.bodyX(), this.poseFor());
+  }
+
+  rivalTry(rv) {
+    return rivalJump({ ...this.lv, cadence: [rv.cadence, rv.cadence] }, this.cfg, (runway) => this.rivalRunUp(rv, runway));
+  }
+
+  // ---------------------------------------------------------------- the round's replay (fieldReplay.js)
+
+  replaySpec = { from: 2, miss: 'FOUL' };
+
+  /** Acting out a rival's jump (understudy.js): takes off and stretches when they did. */
+  act(how) {
+    const r = this.runner;
+    if (this.state === 'run' && r.x + r.v * CONFIG.loop.fixedStep >= how.x) {
+      r.x = how.x;
+      this.takeoff(this.now);
+    } else if (this.state === 'air' && how.stretchDelay != null && this.jump.stretchT == null && this.now + CONFIG.loop.fixedStep > this.jump.apexT + how.stretchDelay) {
+      this.stretch(this.jump.apexT + how.stretchDelay + 1e-7);
+    }
+  }
+
+  replayStart(rp) {
+    this.sand = new SandSpray();
+    this.track.marks = [];
+    this.track.specks = this.sand.specks;
+    this.track.footmarks = [];
+    this.camera.snapTo(-4);
+  }
+
+  /** They're down: the pit's dug where their mark is. */
+  replayLand(rp, e) {
+    if (e.mark == null) return;
+    const x = e.mark * this.cfg.metre;
+    const H = tallOf(e.colors);
+    const later = e.play.at(Math.min(e.play.duration, e.t0 + e.shownAt + FLOP_HIT + 0.1));
+    e.flop = later.pose.lean > 1; // face down
+    e.dug = { x, x1: x + 0.25, face: null };
+    this.track.marks.push(e.dug);
+    if (!this.inPit(x)) return;
+    const n = this.cfg.landing.splash;
+    this.sand.burst(x + 0.1, n * 0.5, { up: 5, along: e.flop ? 3 : 5 });
+    this.sand.haze(x + 0.2, 6, { along: 5, size: 0.5 });
+    audio.cue('sand', 0.6);
+    e.H = H;
+  }
+
+  replayStep(rp, dt) {
+    for (const e of rp.list) {
+      if (!e.dug) continue;
+      const t = rp.t - e.shownAt;
+      const x = e.play.at(Math.min(e.play.duration, e.t0 + rp.t)).x;
+      e.dug.x1 = Math.max(e.dug.x1, x + (e.flop ? 0.15 : 0.3));
+      if (e.flop && t >= FLOP_HIT) e.dug.face = [x + 0.1 * e.H, x + 0.85 * e.H];
+    }
+    this.sand.update(dt);
+    // From the line to where the best comes down.
+    const last = rp.list[rp.list.length - 1];
+    const u = clamp(rp.t / last.shownAt, 0, 1);
+    this.camera.snapTo(-4 + (Math.max(4, (last.mark ?? 6) * this.cfg.metre - 1) + 4) * u * u * (3 - 2 * u));
+  }
+
+  renderReplay(ctx, view) {
+    const tr = this.track;
+    tr.lines = this.lines.at(this.now);
+    tr.draw(ctx, view, this.camera);
+    const pxPerM = this.camera.ppm * tr.figureScale(1);
+    const at = tr.lanePoint(this.camera, view);
+    const sand = tr.venue.sand.sand;
+    this.sand.draw(ctx, at, pxPerM, sand, false);
+    const figs = this.replay.figures();
+    for (const f of figs) this.drawGhostFigure(ctx, view, pxPerM, f);
+    this.sand.draw(ctx, at, pxPerM, sand, true);
+    this.replay.drawTags(ctx, figs, (f) => {
+      const p = tr.toScreen(this.camera, view, f.frame.x, 1);
+      return { x: p.x, y: p.y + 4 + f.dy - (f.frame.e + tallOf(f.colors) * 1.05) * pxPerM };
+    });
+    this.replay.drawHUD(ctx, view);
+  }
+
+  /** A ghost, another live player, or someone in the replay, from their recorded frame. */
+  drawGhostFigure(ctx, view, pxPerM, fig) {
+    const g = fig.frame;
+    const p = this.track.toScreen(this.camera, view, g.x, 1);
+    const groundY = p.y + 4 + (fig.dy ?? 0);
+    this.ghost.drawFigure(ctx, fig, p.x, groundY - g.e * pxPerM, tallOf(fig.colors) * pxPerM, groundY);
   }
 
   /** A rival's speed at takeoff after their run-up (same physics as yours). */
@@ -469,6 +580,7 @@ export class LongJump {
 
   render(ctx, view) {
     if (this.after) return fieldLateRender(this, ctx, view);
+    if (this.state === 'replay') return this.renderReplay(ctx, view);
     this.track.lines = this.lines.at(this.now);
     this.track.draw(ctx, view, this.camera);
     const tr = this.track;
@@ -486,12 +598,7 @@ export class LongJump {
     const at = tr.lanePoint(this.camera, view);
     const sand = tr.venue.sand.sand;
     this.sand.draw(ctx, at, pxPerM, sand, false); // the far half of the spray, behind you
-    for (const fig of this.ghost.figures(this.now)) {
-      const g = fig.frame;
-      const gp = tr.toScreen(this.camera, view, g.x, 1);
-      const gH = CONFIG.figure.height * pxPerM * heightOf(fig.colors);
-      this.ghost.drawFigure(ctx, fig, gp.x, gp.y + 4 - g.e * pxPerM, gH, gp.y + 4);
-    }
+    for (const fig of this.ghost.figures(this.now)) this.drawGhostFigure(ctx, view, pxPerM, fig);
     const sunk = this.sunk();
     const down = this.jump?.landT != null && this.jump.landT <= this.now;
     const shadow = down ? poseShadow(pose, (this.now - this.jump.landT) / 0.1) : null; // down: under all of you, wherever you've rolled to
@@ -584,6 +691,8 @@ export class LongJump {
       ctx.fill();
     }
     text(ctx, `${(v * 3.6).toFixed(0)} km/h`, mx, my + 30, { size: 13, align: 'left', color: '#fff', shadow: true });
+    // Your mark as you land: the banner waits for the replay.
+    if (this.mark && (this.state === 'landed' || this.state === 'overrun')) text(ctx, this.markLabel(), view.w / 2, 40 + s.t, { size: 30, color: this.mark.foul ? '#ff4b3e' : '#fff', shadow: true });
     // Round and best (top right).
     const best = this.best(this.player);
     text(ctx, `ROUND ${this.round}/${this.cfg.rounds}`, view.w - 16 - s.r, 22 + s.t, { size: 20, align: 'right', color: '#fff', shadow: true });

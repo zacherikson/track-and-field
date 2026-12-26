@@ -61,7 +61,7 @@ test('faster is further, and ground given up before the line comes off in throw 
 test('over the line is no mark', () => {
   assert.equal(throwMark({ releaseX: 0.01, v: 11, held: 1 }, JV), null);
   assert.ok(throwMark({ releaseX: -0.01, v: 11, held: 1 }, JV) > 80);
-  assert.deepEqual(rivalThrow({ gap: [-1, -0.5], holdErr: 0 }, JV, () => 11), { foul: true });
+  assert.equal(rivalThrow({ gap: [-1, -0.5], holdErr: 0 }, JV, () => 11).foul, true);
 });
 
 test('the flight: from the hand, smoothly, nose over, into the ground tip first where the mark is', () => {

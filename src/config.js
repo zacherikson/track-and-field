@@ -256,7 +256,7 @@ export const CONFIG = {
     countdown: 8, // s from the lock (everyone ready) to the first event's title card: the lanes and squads
     titleCard: 8, // s before an event's start that its title card comes up (4 s of card, then 4 s on the track: READY / GET SET, or a round's countdown)
     eventGap: 15, // s from an event's last result to the next event's start: the results and late hits (7 s), then the title card
-    roundGap: 4, // s from a field-event round's last attempt to the next round's start (a look at the marks)
+    roundGap: 12, // s from a field-event round's last attempt to the next round's start (a look at the marks, and the round's replay)
     raceGrace: 3, // s past a race's own limit (maxRaceTime) the server waits for a result before it's a DNF
     fieldCutoff: { longjump: 18, polevault: 22, javelin: 18 }, // s from a round's start: an attempt not done by then is a foul
     reconnect: 20, // s a dropped phone keeps its place in the lobby before it's taken off its squad's sign-up

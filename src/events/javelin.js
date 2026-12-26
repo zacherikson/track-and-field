@@ -19,6 +19,7 @@ import { flow } from '../flow.js';
 import { Venue, FIELD_DEPTH } from '../brawl/venue.js';
 import { startFieldLateHits, fieldLateStep, fieldLateRender } from '../brawl/fieldLateHits.js';
 import { FieldGhost } from '../online/fieldGhost.js';
+import { FieldReplay, tallOf } from './fieldReplay.js';
 import { LiveField } from '../online/liveField.js';
 import * as audio from '../core/audio.js';
 
@@ -46,7 +47,7 @@ const FIG_H = CONFIG.figure.height;
  *   button skips straight to the landing. Tap to go on.
  *
  * States: 'ready' → 'run' (zoneT, holdT inside it) → 'throw' → 'flight' →
- * 'landed' → 'mark'; or 'run' → 'overrun' (FOUL) → 'mark'.
+ * 'landed' → ['replay' (fieldReplay.js)] → 'mark'; or 'run' → 'overrun' (FOUL) → the same.
  */
 const FINAL_MARK = 2.5; // s your last throw's mark stays up before it's back to you and the late hits
 
@@ -78,6 +79,7 @@ export class Javelin {
     if (this.liveField) this.rivals = this.liveField.people; // live: just the other players, so every phone has the same results
     else if (!hasRivals()) this.rivals = []; // Training: just you (and your ghost)
     this.ghost = new FieldGhost(this.ev, this.liveField);
+    this.replay = new FieldReplay(this);
     this.onResize(this.game.view);
     this.startRound();
   }
@@ -121,10 +123,15 @@ export class Javelin {
     this.lines.hold(fieldBest([this.player, ...this.rivals], (a) => this.best(a))); // the best so far, everyone's
     this.sparks = [];
     this.lastPose = null;
+    this.replay.reset();
     this.ghost.startAttempt(t);
     this.liveField?.begin();
     this.setState('ready');
     this.camera.snapTo(this.runner.x);
+  }
+
+  buzz(ms) {
+    navigator.vibrate?.(ms);
   }
 
   setState(s) {
@@ -146,11 +153,16 @@ export class Javelin {
   update(dt, t) {
     if (this.liveField?.update(dt, t)) return; // live: waiting for a round, or for the others
     if (this.after) return fieldLateStep(this, dt, t); // after your last throw
+    if (this.state === 'overrun' || this.state === 'landed') this.replay.prepare();
     const end = t + dt;
     for (const e of this.game.input.consume(end)) {
       if (e.type === 'down' && this.hitExit(e)) return flow.menu(this.game);
       if (e.type === 'key' && e.code === 'Escape') return flow.menu(this.game);
       this.thumbs.track(e, (x) => this.side(x)); // every press and lift, strides too
+      if (this.state === 'replay') {
+        if (this.replay.skippable && (e.type === 'down' || e.type === 'key')) this.endReplay();
+        continue;
+      }
       if (this.state === 'mark') {
         if (end - this.stateT > 0.4 && (e.type === 'down' || (e.type === 'key' && (e.code === 'Enter' || e.code === 'Space')))) return this.next();
         continue;
@@ -164,6 +176,11 @@ export class Javelin {
       if (e.type === 'down' || e.type === 'key') this.press(side, e);
       else this.lift(side, e);
     }
+    if (this.state === 'replay') {
+      if (this.replay.update(dt, t)) this.endReplay();
+      return;
+    }
+    if (this.state === 'mark' && this.replay.beginLive(t)) return this.setState('replay');
     this.holdGates(end);
     this.simulate(dt, t);
     this.runUp.update(end);
@@ -224,7 +241,7 @@ export class Javelin {
     this.shot = { t0: t, x0, v: r.v, held, deg: path.deg, path, foul: path.mark == null, runT: t + cfg.throw.runOn, outT: t + cfg.throw.time, T: path.time };
     this.stats.topSpeed = Math.max(this.stats.topSpeed, r.v);
     for (let i = 0; i < 18; i++) this.spark(t, 1);
-    navigator.vibrate?.(25);
+    this.buzz(25);
     this.setState('throw');
   }
 
@@ -303,7 +320,7 @@ export class Javelin {
     if (!s.foul) this.lines.result(s.path.mark, t + 0.7); // once your own line's drawn
     this.landT = t;
     this.landAng = this.javelinAt(s.T).ang; // stuck at the angle it came down at
-    navigator.vibrate?.(30);
+    this.buzz(30);
     this.setState('landed');
   }
 
@@ -311,11 +328,20 @@ export class Javelin {
     this.player.jumps.push(this.mark);
     this.ghost.endAttempt(this.mark);
     this.liveField?.result(this.mark);
-    for (const rv of this.rivals) {
-      if (rv.live) continue; // another player: their marks come from their phone
-      const level = { ...this.lv, cadence: [rv.cadence, rv.cadence] };
-      rv.jumps.push(rivalThrow(level, this.cfg, () => this.rivalRunUp(rv)));
-    }
+    this.replay.tryAll();
+    if (!this.liveField && this.replay.begin(this.now)) return this.setState('replay');
+    this.showMarks();
+  }
+
+  /** The replay's over (or skipped): the marks. */
+  endReplay() {
+    this.replay.end();
+    if (this.liveField) this.setState('mark'); // it was in the wait for the next round
+    else this.showMarks();
+  }
+
+  /** Everyone's marks so far; after your last, the late hits. */
+  showMarks() {
     if (this.round >= this.cfg.rounds) {
       this.lines.hold(fieldBest([this.player, ...this.rivals], (a) => this.best(a)));
       this.track.lines = this.lines.at(this.now);
@@ -330,6 +356,102 @@ export class Javelin {
     this.flightT = null;
     startFieldLateHits(this, this.runner.x, this.poseFor());
     if (!this.liveField) this.finish();
+  }
+
+  rivalTry(rv) {
+    return rivalThrow({ ...this.lv, cadence: [rv.cadence, rv.cadence] }, this.cfg, () => this.rivalRunUp(rv));
+  }
+
+  // ---------------------------------------------------------------- the round's replay (fieldReplay.js)
+
+  replaySpec = { from: 8, miss: 'FOUL' };
+
+  /** Acting out a rival's throw (understudy.js): draws back and lets go when they did. */
+  act(how) {
+    const r = this.runner;
+    if (this.state !== 'run' || this.runUp.striding) return;
+    const go = how.x - how.v * this.cfg.throw.runOn; // where they let go: they run on from there
+    if (r.x + r.v * CONFIG.loop.fixedStep >= go) {
+      r.x = go;
+      this.holdT = this.now - how.held;
+      this.letGo(this.now);
+    } else if (this.holdT == null && r.x >= go - how.v * how.held) this.holdT = this.now;
+  }
+
+  /** Two shots, as in a throw: everyone at the line, then the field, where the javelins come down one by one. */
+  replayPlan(rp) {
+    const thrown = rp.list.filter((e) => e.mark != null);
+    rp.fieldAt = thrown.length ? Math.max(...rp.list.map((e) => e.play.duration - e.t0)) + 0.1 : Infinity;
+    thrown.forEach((e, i) => {
+      e.shownAt = rp.fieldAt + 0.7 + 0.42 * i;
+      e.row = i;
+    });
+    if (!thrown.length) return;
+    // The whole spread of marks in the shot.
+    const [a, b] = [thrown[0].mark, thrown[thrown.length - 1].mark];
+    const ppm = clamp((this.game.view.w * 0.45) / Math.max(1, b - a) / 0.6, 14, this.cfg.view.ppm);
+    rp.shot = { ppm, x: (a + b) / 2 + (this.game.view.w * 0.02) / (ppm * 0.6) };
+  }
+
+  replayStart() {
+    this.camera.snapTo(-9);
+  }
+
+  replayLand() {}
+
+  replayStep(rp) {
+    const u = clamp(rp.t / Math.min(rp.fieldAt, rp.length), 0, 1);
+    this.camera.snapTo(-9 + 6 * u * u * (3 - 2 * u));
+  }
+
+  renderReplay(ctx, view) {
+    const tr = this.track;
+    const rp = this.replay;
+    if (rp.t >= rp.fieldAt) this.drawReplayField(ctx, view);
+    else {
+      tr.draw(ctx, view, this.camera);
+      const pxPerM = this.camera.ppm * tr.figureScale(1);
+      const figs = rp.figures();
+      for (const f of figs) this.drawGhostFigure(ctx, view, pxPerM, f);
+      rp.drawTags(ctx, figs, (f) => {
+        const p = tr.toScreen(this.camera, view, f.frame.x, 1);
+        return { x: p.x, y: p.y + 4 + f.dy - tallOf(f.colors) * pxPerM * 1.05 };
+      });
+    }
+    rp.drawHUD(ctx, view);
+  }
+
+  /** The field: each javelin comes down in turn, shortest first, with its thrower's name and mark. */
+  drawReplayField(ctx, view) {
+    const tr = this.track;
+    const rp = this.replay;
+    const cam = rp.shot;
+    tr.lines = this.lines.at(this.now);
+    tr.drawFlight(ctx, view, cam, cam.x, 0);
+    tr.drawLines(ctx, view, cam, cam.x, 0);
+    const top = tr.flightGround(view, 0);
+    for (const e of rp.list) {
+      if (e.mark == null) continue;
+      const age = rp.t - e.shownAt;
+      if (age < -0.6) continue;
+      const len = 100;
+      const landY = top + 40 + e.row * Math.min(30, (view.h - top - 70) / rp.list.length);
+      const up = Math.max(0, -age);
+      const tipX = view.w * 0.45 + (e.mark - cam.x) * cam.ppm * 0.6 - up * 420;
+      const tipY = landY - up * 430 + (age >= 0 ? len * 0.08 : 0);
+      const ang = -0.75 + (age >= 0 ? Math.sin(age * 30) * Math.exp(-age * 5) * 0.06 : 0);
+      drawJavelin(ctx, tipX - (Math.cos(ang) * len) / 2, tipY + (Math.sin(ang) * len) / 2, len, ang, 4);
+      if (age < 0) continue;
+      const label = `${e.name}  ${e.mark.toFixed(2)}`;
+      const first = e.place === 1;
+      const size = first ? 19 : 14;
+      ctx.font = `800 ${size}px system-ui, sans-serif`;
+      const w = ctx.measureText(label).width + 16;
+      roundRect(ctx, tipX + 10, landY - size * 0.8, w, size * 1.6, 6);
+      ctx.fillStyle = first ? '#ffb400' : 'rgba(12,22,44,0.85)';
+      ctx.fill();
+      text(ctx, label, tipX + 10 + w / 2, landY + 1, { size, color: first ? '#1b2433' : '#fff', maxWidth: w - 8 });
+    }
   }
 
   /** A rival's speed arriving at the line (same physics as yours). */
@@ -439,6 +561,7 @@ export class Javelin {
 
   render(ctx, view) {
     if (this.after) return fieldLateRender(this, ctx, view);
+    if (this.state === 'replay') return this.renderReplay(ctx, view);
     // The flight shot carries on to the landing: the javelin sticks in the grass and the mark line appears.
     if (this.state === 'flight' || this.state === 'landed' || (this.state === 'mark' && this.flightT != null)) return this.renderFlight(ctx, view);
     const tr = this.track;
@@ -492,13 +615,15 @@ export class Javelin {
   drawGhostFigure(ctx, view, pxPerM, fig) {
     const g = fig.frame;
     const ground = this.track.toScreen(this.camera, view, g.x, 1);
-    const groundY = ground.y + 4;
+    const groundY = ground.y + 4 + (fig.dy ?? 0);
     const H = FIG_H * heightOf(fig.colors) * pxPerM;
     const [dx, dy, ang] = g.pa.map((v, i) => v + (g.pb[i] - v) * g.k);
-    ctx.save();
-    ctx.globalAlpha = 0.45;
-    drawJavelin(ctx, ground.x + dx * pxPerM, groundY + dy * pxPerM, this.cfg.javelinLength * pxPerM, ang, Math.max(3, 0.03 * H));
-    ctx.restore();
+    if (!fig.gone) {
+      ctx.save();
+      ctx.globalAlpha = fig.solid ? fig.alpha : 0.45;
+      drawJavelin(ctx, ground.x + dx * pxPerM, groundY + dy * pxPerM, this.cfg.javelinLength * pxPerM, ang, Math.max(3, 0.03 * H));
+      ctx.restore();
+    }
     this.ghost.drawFigure(ctx, fig, ground.x, groundY - g.e * pxPerM, H, groundY);
   }
 
@@ -747,6 +872,7 @@ export class Javelin {
       }
       text(ctx, `${(v * 3.6).toFixed(0)} km/h`, mx, my + 30, { size: 13, align: 'left', color: '#fff', shadow: true });
     }
+    if (this.state === 'overrun') text(ctx, 'FOUL', view.w / 2, 40 + s.t, { size: 30, color: '#ff4b3e', shadow: true });
     const best = this.best(this.player);
     text(ctx, `THROW ${this.round}/${this.cfg.rounds}`, view.w - 16 - s.r, 22 + s.t, { size: 20, align: 'right', color: '#fff', shadow: true });
     text(ctx, `Best ${best == null ? '—' : best.toFixed(2) + ' m'}`, view.w - 16 - s.r, 48 + s.t, { size: 15, align: 'right', color: 'rgba(255,255,255,0.85)', shadow: true });

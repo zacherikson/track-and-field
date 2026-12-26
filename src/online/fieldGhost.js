@@ -87,9 +87,10 @@ export class FieldGhost {
    */
   drawFigure(ctx, fig, x, y, H, groundY) {
     ctx.save();
-    ctx.globalAlpha = fig.live ? 0.6 : 0.45;
+    ctx.globalAlpha = fig.solid ? fig.alpha : fig.live ? 0.6 : 0.45; // solid: in the round's replay (events/fieldReplay.js), which has its own tags
     drawFigure(ctx, x, y, H, fig.frame.pose, fig.colors, groundY);
     ctx.restore();
+    if (fig.solid) return;
     if (groundY - y < 0.3 * H) text(ctx, fig.label, x, y - H * 1.05 - 8, { size: 14, color: fig.live ? '#ffb400' : 'rgba(255,255,255,0.8)', shadow: true });
   }
 }

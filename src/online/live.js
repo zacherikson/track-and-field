@@ -49,7 +49,7 @@ export { MAX_PLAYERS, CLOSE_BEFORE };
  */
 const SEND_EVERY = 100; // ms between updates during a stage
 const READY_WAIT = 20000; // ms after the first player is ready for a stage that it starts without the others
-const ROUND_LEAD = 3000; // ms from everyone finishing a field-event round to the next one starting (a look at the marks first)
+const ROUND_LEAD = 12000; // ms from everyone finishing a field-event round to the next one starting (a look at the marks, and the round's replay)
 export const EVENT_LEAD = 11000; // ms from everyone finishing a tournament event to the next one's start (standings and late hits, then its title card)
 const HANDOVER = 3000; // ms the waiting room's socket stays open after you go to the event, so the server has closed the room with you in it
 

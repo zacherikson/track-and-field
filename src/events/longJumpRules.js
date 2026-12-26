@@ -120,12 +120,14 @@ const rand = (a, b, rng) => a + (b - a) * rng();
  * One rival's jump, through the same physics as the player: a run-up with the
  * rival's tapping pace (AIController + Runner, built by `makeRunUp`), takeoff
  * some distance from the line (negative = over it: foul), a stretch after a
- * reaction delay. Returns { mark } or { foul: true }.
+ * reaction delay. Returns { mark } or { foul: true }, with `how` (their speed,
+ * takeoff and stretch: understudy.js acts it out for the replay).
  */
 export function rivalJump(level, cfg, makeRunUp, rng = Math.random) {
   const v = makeRunUp(cfg.runway);
-  const gap = rand(...level.takeoffGap, rng);
-  if (gap < 0) return { foul: true };
-  const mark = jumpMark({ takeoffX: -gap, v, stretchDelay: rand(...level.stretchDelay, rng) }, cfg);
-  return mark == null ? { foul: true } : { mark };
+  const how = { v, x: -rand(...level.takeoffGap, rng), stretchDelay: null };
+  if (how.x > 0) return { foul: true, how };
+  how.stretchDelay = rand(...level.stretchDelay, rng);
+  const mark = jumpMark({ takeoffX: how.x, v, stretchDelay: how.stretchDelay }, cfg);
+  return mark == null ? { foul: true, how } : { mark, how };
 }

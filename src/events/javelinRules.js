@@ -153,13 +153,13 @@ const rand = (a, b, rng) => a + (b - a) * rng();
  * One rival's throw through the same physics as the player: a run-up with the
  * rival's pace (`makeRunUp` returns the speed at the release), a release some
  * way behind the line (negative gap = past it: foul), let go up to `holdErr` s
- * either side of the spark reaching the tip. Returns { mark } or { foul: true }.
+ * either side of the spark reaching the tip. Returns { mark } or { foul: true },
+ * with `how` (understudy.js acts it out for the replay).
  */
 export function rivalThrow(level, cfg, makeRunUp, rng = Math.random) {
   const v = makeRunUp();
-  const gap = rand(...level.gap, rng);
-  if (gap < 0) return { foul: true };
-  const held = tipTime(cfg) + rand(-level.holdErr, level.holdErr, rng);
-  const mark = throwMark({ releaseX: -gap, v, held }, cfg);
-  return mark == null ? { foul: true } : { mark };
+  const how = { v, x: -rand(...level.gap, rng), held: tipTime(cfg) + rand(-level.holdErr, level.holdErr, rng) };
+  if (how.x > 0) return { foul: true, how };
+  const mark = throwMark({ releaseX: how.x, v, held: how.held }, cfg);
+  return mark == null ? { foul: true, how } : { mark, how };
 }

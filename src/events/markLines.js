@@ -21,6 +21,7 @@ export class MarkLines {
   constructor(record = null) {
     this.record = record;
     this.best = null;
+    this.held = [record, null]; // [record, best] at the last hold()
     this.moves = {}; // { best, record }: { from, to, t0, T }
   }
 
@@ -28,16 +29,24 @@ export class MarkLines {
   hold(best) {
     this.best = best;
     this.moves = {};
+    this.held = [this.record, best];
   }
 
-  /** Your `mark` is in, at t: any line it beats goes to it. */
-  result(mark, t) {
+  /** The lines as they were at the last hold(), for the round's replay to move again. */
+  again() {
+    const l = new MarkLines(this.held[0]);
+    l.hold(this.held[1]);
+    return l;
+  }
+
+  /** A `mark` is in, at t: any line it beats goes to it (`real`: a player's, so it can be a world record; a computer rival's can't). */
+  result(mark, t, real = true) {
     if (mark == null) return;
     if (this.best == null || mark > this.best) {
       t = this.move('best', this.best ?? 0, mark, t);
       this.best = mark;
     }
-    if (this.record != null && mark > this.record) {
+    if (real && this.record != null && mark > this.record) {
       this.move('record', this.record, mark, t);
       this.record = mark;
     }

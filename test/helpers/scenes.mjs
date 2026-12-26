@@ -14,8 +14,9 @@ import { Hurdles110 } from '../../src/events/hurdles110.js';
  * run-up presses (they're strides, the zone isn't lit yet). The zone lights
  * on the step after `lead` m of running.
  */
-function field(Scene, ev, zoneAt, { v = 10, lead = 0.3, before } = {}) {
+function field(Scene, ev, zoneAt, { v = 10, lead = 0.3, before, replays: o_replays = false } = {}) {
   const sc = new Scene(ev);
+  sc.replays = o_replays;
   const rig = makeRig(sc);
   sc.enter();
   sc.setState('run');
@@ -31,6 +32,7 @@ export const javelin = (o) => field(Javelin, { id: 'javelin', name: 'Javelin' },
 // Pole vault: the zone is plantX - zoneDistance, known once the scene exists.
 export function poleVaultAt(o = {}) {
   const sc = new PoleVault({ id: 'polevault', name: 'Pole Vault' });
+  sc.replays = o.replays ?? false; // the round's replay: only where it's what's tested
   const rig = makeRig(sc);
   sc.enter();
   sc.setState('run');

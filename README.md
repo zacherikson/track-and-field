@@ -579,6 +579,9 @@ src/events/
   boardKeys.js        where each board's marks are kept (a new key = a fresh board)
   strideTargets.js    100m random targets (max 2 in a row) + hit/miss judging
   markLines.js        the lines to beat in the field events: red = world record, blue = best so far (pure)
+  fieldReplay.js      the round's replay in the field events: everyone again, the best last
+  replayRules.js      ... who goes when in it (pure)
+  understudy.js       ... acts out a computer rival's attempt for it, off screen, to exactly their mark
   runUp.js            the field events' run-up: the 100m's targets on the pads, your taps, the carry zone
   runUpRules.js       the field events' run-up, pure: a rival's (or a steady tapper's) run-up speed, the run pose
   laneRace.js         base for lane races: countdown FSM, finish lean, AI, HUD, results

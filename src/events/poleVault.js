@@ -20,6 +20,7 @@ import { flow } from '../flow.js';
 import { Venue, FIELD_DEPTH } from '../brawl/venue.js';
 import { startFieldLateHits, fieldLateStep, fieldLateRender } from '../brawl/fieldLateHits.js';
 import { FieldGhost } from '../online/fieldGhost.js';
+import { FieldReplay, tallOf } from './fieldReplay.js';
 import { LiveField } from '../online/liveField.js';
 import * as audio from '../core/audio.js';
 
@@ -81,8 +82,8 @@ const UP_AGAIN = mirror(POSES.stand);
  *   stops where your body crosses it. Every attempt starts it from rest again.
  * - No press at all: you run through. No height.
  *
- * States: 'ready' → 'run' → 'vault' (on the pole) → 'fly' → 'landed' → 'mark';
- * or 'run' → 'balk' (no press) → 'mark'. Then the next attempt, or results.
+ * States: 'ready' → 'run' → 'vault' (on the pole) → 'fly' → 'landed' →
+ * ['replay' (fieldReplay.js)] → 'mark'; or 'run' → 'balk' (no press) → the same. Then the next attempt, or results.
  */
 export class PoleVault {
   constructor(ev) {
@@ -116,6 +117,7 @@ export class PoleVault {
     if (this.liveField) this.rivals = this.liveField.people; // live: just the other players, so every phone has the same results
     else if (!hasRivals()) this.rivals = []; // Training: just you (and your ghost)
     this.ghost = new FieldGhost(this.ev, this.liveField);
+    this.replay = new FieldReplay(this);
     this.onResize(this.game.view);
     this.startRound();
   }
@@ -179,10 +181,15 @@ export class PoleVault {
     this.kickLeft = 0; // m of the plant jolt still to apply
     this.plantFrom = null; // where the run left you at the plant, blended into the swing
     this.farArm = null; // the bottom hand's arm last frame (smoothed)
+    this.replay.reset();
     this.ghost.startAttempt(t);
     this.liveField?.begin();
     this.setState('ready');
     this.camera.snapTo(this.runner.x);
+  }
+
+  buzz(ms) {
+    navigator.vibrate?.(ms);
   }
 
   setState(s) {
@@ -204,11 +211,16 @@ export class PoleVault {
   update(dt, t) {
     if (this.liveField?.update(dt, t)) return; // live: waiting for a round, or for the others
     if (this.after) return fieldLateStep(this, dt, t); // after your last vault
+    if (this.state === 'balk' || this.state === 'landed') this.replay.prepare();
     const end = t + dt;
     for (const e of this.game.input.consume(end)) {
       if (e.type === 'down' && this.hitExit(e)) return flow.menu(this.game);
       if (e.type === 'key' && e.code === 'Escape') return flow.menu(this.game);
       this.thumbs.track(e, (x) => this.side(x)); // every press and lift, strides too
+      if (this.state === 'replay') {
+        if (this.replay.skippable && (e.type === 'down' || e.type === 'key')) this.endReplay();
+        continue;
+      }
       if (this.state === 'mark') {
         if (end - this.stateT > 0.4 && (e.type === 'down' || (e.type === 'key' && (e.code === 'Enter' || e.code === 'Space')))) return this.next();
         continue;
@@ -218,6 +230,11 @@ export class PoleVault {
       if (e.type === 'down' || e.type === 'key') this.press(side, e);
       else this.lift(side, e);
     }
+    if (this.state === 'replay') {
+      if (this.replay.update(dt, t)) this.endReplay();
+      return;
+    }
+    if (this.state === 'mark' && this.replay.beginLive(t)) return this.setState('replay');
     this.holdGates();
     this.simulate(dt, t);
     this.runUp.update(end);
@@ -406,6 +423,13 @@ export class PoleVault {
     } else if (this.state === 'landed') {
       if (t - this.stateT > cfg.markHold) this.showMark();
     }
+    this.stepPuff(dt);
+    if (this.state === 'vault' || this.state === 'fly') this.barTop = Math.max(this.barTop, this.hip.y);
+    this.track.bar = damp(this.track.bar, this.barHeight(), cfg.bar.follow, dt);
+    this.followCamera(dt);
+  }
+
+  stepPuff(dt) {
     for (const p of this.puff) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -413,9 +437,16 @@ export class PoleVault {
       p.life -= dt;
     }
     this.puff = this.puff.filter((p) => p.life > 0);
-    if (this.state === 'vault' || this.state === 'fly') this.barTop = Math.max(this.barTop, this.hip.y);
-    this.track.bar = damp(this.track.bar, this.barHeight(), cfg.bar.follow, dt);
-    this.followCamera(dt);
+  }
+
+  drawPuff(ctx, view, pxPerM) {
+    for (const p of this.puff) {
+      const s = this.track.toScreen(this.camera, view, p.x, 1);
+      ctx.fillStyle = `rgba(255,236,160,${clamp(p.life / 0.5, 0, 1) * 0.8})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y + 4 - p.y * pxPerM, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   /**
@@ -443,7 +474,7 @@ export class PoleVault {
     this.vault = { v: this.sim.v, u: 0, sw: null, height: null, barBody: null };
     this.kickLeft = this.cfg.camera.plantKick ?? 0; // the jolt as the pole bites (followCamera)
     this.plantFrom = { hip: { ...this.hip }, pose: this.lastPose ?? null };
-    navigator.vibrate?.(20);
+    this.buzz(20);
     this.setState('vault');
   }
 
@@ -543,7 +574,7 @@ export class PoleVault {
     for (let i = 0; i < 14; i++) {
       this.puff.push({ x: this.hip.x + rand(-0.6, 0.6), y: this.cfg.mat.height, vx: rand(-0.6, 0.6), vy: rand(0.3, 1.2), life: rand(0.3, 0.6), r: rand(3, 7) });
     }
-    navigator.vibrate?.(30);
+    this.buzz(30);
     this.setState('landed');
   }
 
@@ -591,7 +622,7 @@ export class PoleVault {
   fail(why) {
     this.mark = { fail: true };
     this.failWhy = why;
-    navigator.vibrate?.(60);
+    this.buzz(60);
     this.setState('balk');
   }
 
@@ -629,11 +660,20 @@ export class PoleVault {
     this.player.jumps.push(this.mark);
     this.ghost.endAttempt(this.mark);
     this.liveField?.result(this.mark);
-    for (const rv of this.rivals) {
-      if (rv.live) continue; // another player: their marks come from their phone
-      const level = { ...this.lv, cadence: [rv.cadence, rv.cadence] };
-      rv.jumps.push(rivalVault(level, this.cfg, () => this.rivalRunUp(rv)));
-    }
+    this.replay.tryAll();
+    if (!this.liveField && this.replay.begin(this.now)) return this.setState('replay');
+    this.showMarks();
+  }
+
+  /** The replay's over (or skipped): the marks. */
+  endReplay() {
+    this.replay.end();
+    if (this.liveField) this.setState('mark'); // it was in the wait for the next round
+    else this.showMarks();
+  }
+
+  /** Everyone's marks so far; after your last, the late hits. */
+  showMarks() {
     if (this.round >= this.cfg.rounds) {
       this.lines.hold(fieldBest([this.player, ...this.rivals], (a) => this.best(a)));
       this.track.lines = this.lines.at(this.now);
@@ -643,6 +683,110 @@ export class PoleVault {
     // (brawl/fieldLateHits.js). Live, straight away (the rounds run on the room's clock); offline,
     // after this vault's card, like the others, so you can see your plant and release (next()).
     if (this.round >= this.cfg.rounds && this.liveField) this.startLateHits();
+  }
+
+  rivalTry(rv) {
+    return rivalVault({ ...this.lv, cadence: [rv.cadence, rv.cadence] }, this.cfg, () => this.rivalRunUp(rv));
+  }
+
+  // ---------------------------------------------------------------- the round's replay (fieldReplay.js)
+
+  replaySpec = { from: 8, miss: 'NO HEIGHT' };
+
+  /** Acting out a rival's vault (understudy.js): the physics from the zone's start, pressing and letting go when they did. */
+  act(how) {
+    const r = this.runner;
+    const { fixedStep } = CONFIG.loop;
+    const { tick } = this.cfg.physics;
+    const zone = this.plantX - this.cfg.zoneDistance;
+    const t = this.now;
+    const ticks = (s) => Math.round(s / tick) * tick + 1e-6;
+    if (this.state === 'run' && !this.sim && r.x + r.v * fixedStep >= zone) {
+      r.x = zone;
+      this.runUp.enterZone(t);
+      this.startPhysics(t);
+    }
+    if (this.state !== 'run' && this.state !== 'vault') return;
+    if (this.holdT == null && how.press != null && this.plantDueT != null && t >= this.plantDueT + ticks(how.press)) this.plantPress(this.plantDueT + ticks(how.press));
+    if (this.holdT != null && this.releaseT == null && this.idealT != null && t >= this.idealT + ticks(how.release)) this.release(Math.max(this.holdT, this.idealT + ticks(how.release)));
+  }
+
+  replayStart(rp) {
+    this.keptView = { camY: this.camY, bar: this.track.bar, last: this.track.lastHeight };
+    this.track.bar = this.cfg.bar.rest;
+    this.track.lastHeight = null;
+    this.puff = [];
+    this.camY = (this.game.view.h * (this.cfg.camera.drop ?? 0)) / this.cfg.camera.zoom;
+    this.camera.snapTo(-6);
+    // How high each one's body crosses the bar: it goes up for them in turn, and nobody knocks it.
+    for (const e of rp.list) {
+      e.clears = 0;
+      if (e.mark == null) continue;
+      for (let i = 0; i < e.play.n; i++) {
+        if (e.play.v(i, 1) < this.cfg.uprightX) continue;
+        e.clears = this.hipOf(e, e.play.at(e.play.v(i, 0)));
+        break;
+      }
+    }
+  }
+
+  replayEnd() {
+    this.camY = this.keptView.camY;
+    this.track.bar = this.keptView.bar;
+    this.track.lastHeight = this.keptView.last;
+  }
+
+  /** How high someone's hips are (m) in a recorded frame. */
+  hipOf(e, frame) {
+    return frame.e + frame.pose.hipY * tallOf(e.colors);
+  }
+
+  replayLand(rp, e) {
+    if (e.mark == null) return;
+    const x = e.play.at(Math.min(e.play.duration, e.t0 + rp.t)).x;
+    for (let i = 0; i < 8; i++) this.puff.push({ x: x + rand(-0.6, 0.6), y: this.cfg.mat.height, vx: rand(-0.6, 0.6), vy: rand(0.3, 1.2), life: rand(0.3, 0.6), r: rand(3, 7) });
+  }
+
+  replayStep(rp, dt) {
+    const view = this.game.view;
+    const C = this.cfg.camera;
+    const last = rp.list[rp.list.length - 1];
+    const u = ease(clamp(rp.t / last.shownAt, 0, 1));
+    this.camera.snapTo(-6 + 5.5 * u);
+    let bar = this.track.bar;
+    let top = 0; // the highest head
+    for (const e of rp.list) {
+      const f = e.play.at(Math.min(e.play.duration, e.t0 + rp.t));
+      const hip = this.hipOf(e, f);
+      if (e.clears) bar = Math.max(bar, Math.min(hip, e.clears));
+      if (!e.landed) top = Math.max(top, hip + 0.5 * tallOf(e.colors));
+    }
+    this.track.bar = damp(this.track.bar, bar, this.cfg.bar.follow, dt);
+    const headY = this.track.toScreen(this.camera, view, 0, 1).y + 4 - top * this.camera.ppm;
+    this.camY = damp(this.camY, Math.max((view.h * (C.drop ?? 0)) / this.zoom, (view.h * C.topFrac) / this.zoom - headY), 6, dt);
+    this.stepPuff(dt);
+  }
+
+  renderReplay(ctx, view) {
+    const tr = this.track;
+    const cam = this.camera;
+    const pxPerM = cam.ppm * tr.figureScale(1);
+    tr.lines = this.lines.at(this.now);
+    ctx.save();
+    this.frame(ctx, view);
+    tr.draw(ctx, view, cam);
+    tr.drawMat(ctx, view, cam);
+    tr.drawUprightsBack(ctx, view, cam);
+    const figs = this.replay.figures();
+    for (const f of figs) this.drawGhostFigure(ctx, view, pxPerM, f);
+    this.drawPuff(ctx, view, pxPerM);
+    tr.drawUprightsFront(ctx, view, cam);
+    this.replay.drawTags(ctx, figs, (f) => {
+      const p = tr.toScreen(cam, view, f.frame.x, 1);
+      return { x: p.x, y: p.y + 4 + f.dy - (f.frame.e + tallOf(f.colors) * 1.05) * pxPerM };
+    });
+    ctx.restore();
+    this.replay.drawHUD(ctx, view);
   }
 
   /** A rival's speed into the plant zone (same running as yours; it holds through the zone). */
@@ -816,6 +960,7 @@ export class PoleVault {
 
   render(ctx, view) {
     if (this.after) return fieldLateRender(this, ctx, view);
+    if (this.state === 'replay') return this.renderReplay(ctx, view);
     const tr = this.track;
     tr.lines = this.lines.at(this.now);
     const cam = this.camera;
@@ -866,13 +1011,7 @@ export class PoleVault {
       this.ghost.sample(this.now, this.hip.x, (groundY - y) / pxPerM, pose, props);
     }
     this.drawSpark(ctx);
-    for (const p of this.puff) {
-      const s = tr.toScreen(cam, view, p.x, 1);
-      ctx.fillStyle = `rgba(255,236,160,${clamp(p.life / 0.5, 0, 1) * 0.8})`;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y + 4 - p.y * pxPerM, p.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    this.drawPuff(ctx, view, pxPerM);
     tr.drawUprightsFront(ctx, view, cam);
     ctx.restore();
 
@@ -891,7 +1030,7 @@ export class PoleVault {
     const g = fig.frame;
     const tr = this.track;
     const ground = tr.toScreen(this.camera, view, g.x, 1);
-    const groundY = ground.y + 4;
+    const groundY = ground.y + 4 + (fig.dy ?? 0);
     const onMat = g.x > this.cfg.mat.from && g.x < this.cfg.mat.to;
     const floorY = groundY - (onMat ? this.cfg.mat.height * pxPerM : 0);
     const y = groundY - g.e * pxPerM;
@@ -899,10 +1038,10 @@ export class PoleVault {
     // The pole: blended between frames while it's shown in both.
     const [pa, pb] = [g.pa, g.pb];
     const p = pa[0] && pb[0] ? pa.map((v, i) => v + (pb[i] - v) * g.k) : g.k < 0.5 ? pa : pb;
-    if (p[0] > 0.5) {
+    if (p[0] > 0.5 && !fig.gone) {
       const pt = (i) => ({ x: ground.x + p[i] * pxPerM, y: y + p[i + 1] * pxPerM });
       ctx.save();
-      ctx.globalAlpha = 0.45;
+      ctx.globalAlpha = fig.solid ? fig.alpha : 0.45;
       strokePole(ctx, pt(1), pt(3), pt(5), pt(7), H);
       ctx.restore();
     }
@@ -1140,6 +1279,7 @@ export class PoleVault {
     const best = this.best(this.player);
     text(ctx, `ATTEMPT ${this.round}/${this.cfg.rounds}`, view.w - 16 - s.r, 22 + s.t, { size: 20, align: 'right', color: '#fff', shadow: true });
     text(ctx, `Best ${best == null ? '—' : best.toFixed(2) + ' m'}`, view.w - 16 - s.r, 48 + s.t, { size: 15, align: 'right', color: 'rgba(255,255,255,0.85)', shadow: true });
+    if (this.state === 'balk') text(ctx, 'NO HEIGHT', view.w / 2, 40 + s.t, { size: 28, color: '#ff4b3e', shadow: true });
     // Live height while in the air.
     if (this.state === 'fly' || this.state === 'landed') {
       const h = this.vault.height == null ? null : this.state === 'fly' ? Math.min(Math.max(0, this.peak) * this.cfg.physics.markScale, this.vault.height) : this.vault.height;

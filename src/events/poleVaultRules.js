@@ -65,11 +65,13 @@ const rand = (a, b, rng) => a + (b - a) * rng();
  * One rival's vault through the same physics as the player's: a run-up with
  * the rival's pace (`makeRunUp` returns the speed into the zone), a press
  * within ±`pressErr` s of the plant and a release within ±`releaseErr` s of the
- * best moment. Now and then they miss the plant: no height.
+ * best moment. Now and then they miss the plant: no height. `how` = their speed
+ * and timing (understudy.js acts it out for the replay).
  */
 export function rivalVault(level, cfg, makeRunUp, rng = Math.random) {
   const v = makeRunUp();
-  if (rng() < level.missChance) return { fail: true }; // missed the plant
-  const { mark } = vaultWith(cfg, v, { press: rand(-level.pressErr, level.pressErr, rng), release: rand(-level.releaseErr, level.releaseErr, rng) });
-  return mark == null ? { fail: true } : { mark };
+  if (rng() < level.missChance) return { fail: true, how: { v, press: null } }; // missed the plant
+  const how = { v, press: rand(-level.pressErr, level.pressErr, rng), release: rand(-level.releaseErr, level.releaseErr, rng) };
+  const { mark } = vaultWith(cfg, v, how);
+  return mark == null ? { fail: true, how } : { mark, how };
 }

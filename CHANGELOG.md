@@ -6,6 +6,24 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.32.0 — The round's replay
+After every round of the long jump, pole vault and javelin everyone's attempt is shown again,
+as in the original: all on the one runway, 4 m apart, the worst first and the best last
+(`events/fieldReplay.js`). Marks, fouls and physics are unchanged.
+- **The computer rivals really jump now.** Their marks were only numbers. Each one is acted out
+  through the same physics and animation as yours, ending in exactly their mark
+  (`events/understudy.js`). The replay is how you find out what they did: the marks come after.
+- Each mark comes up over its athlete as they land, on the board at the side, and moves the
+  blue line. Your fouls are in it too.
+- **The vault:** the bar goes up for each in turn. **The javelin:** everyone at the line, then
+  the field, where the throws come down one by one.
+- A tap skips it. None in Training (nobody else to show) or the How to Play demos.
+- **Live:** it plays while you wait for the next round, with the other players' real attempts,
+  if there's time before it starts; after the last round it's straight to the late hits.
+  `ROUND_LEAD` 3 → 12 s and `meet.roundGap` 4 → 12 s, to make room for it.
+- Your own mark shows small at the top as you land in the long jump; the banner waits.
+- Tests: `test/fieldReplay.test.mjs`.
+
 ## 1.31.1 — Measured from the dent
 - **Long jump:** the dent in the sand starts right on the line at your mark, as a real jump is
   measured (to the nearest break in the sand). It was drawn starting 0.3 m short of it. Looks

@@ -13,18 +13,14 @@
  * hurdles' "machine"), with 0 where the official decathlon tables give 0:
  *
  *            zero    casual 650   good 900   expert 1100   perfect 1200
- *
- * (100m: 8.5 s for 1100 and 8.28 s, the best on the board, for 1250.)
+ * (The 100m's perfect: 5.3 clean taps a second and a perfect lean.)
  */
 const TABLE = {
-  // The 100m's top is the best anyone runs (the board's 8.28), not the
-  // simulator's 5.7-taps-a-second player (8.15): its players bunch up there
-  // (its expert already runs 8.27), so that would leave real records at expert.
-  sprint100: [[18, 0], [9.7, 650], [8.75, 900], [8.5, 1100], [8.28, 1250]], // s
+  sprint100: [[18, 0], [9.6, 650], [9.1, 900], [8.7, 1100], [8.55, 1200]], // s
   hurdles110: [[28.5, 0], [14.4, 650], [12.3, 900], [11.6, 1100], [11.25, 1200]], // s
-  longjump: [[2.2, 0], [6.85, 650], [8.1, 900], [9.5, 1100], [10.35, 1200]], // m
-  polevault: [[1, 0], [3.65, 650], [4.5, 900], [5.8, 1100], [6.5, 1200]], // m
-  javelin: [[7, 0], [77, 650], [85, 900], [95.5, 1100], [100.5, 1200]], // m
+  longjump: [[2.2, 0], [7.65, 650], [8.6, 900], [9.5, 1100], [9.95, 1200]], // m
+  polevault: [[1, 0], [4.3, 650], [4.95, 900], [5.4, 1100], [5.6, 1200]], // m
+  javelin: [[7, 0], [87.5, 650], [92, 900], [97.5, 1100], [99.5, 1200]], // m
 };
 
 export function points(eventId, mark, status = 'ok') {

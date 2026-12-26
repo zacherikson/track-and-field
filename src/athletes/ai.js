@@ -13,6 +13,7 @@ export class AIController {
   /** `rng`: where its randomness comes from (a seeded one runs the same on every phone: events/relaySim.js). */
   constructor(runner, level, cadence = null, rng = Math.random) {
     this.runner = runner;
+    runner.mashable = false; // the mashing rule is for thumbs, as in the original
     this.level = level;
     this.rng = rng;
     this.cadence = cadence ?? rand(...level.cadence, rng);
@@ -42,10 +43,10 @@ export class AIController {
       this.taps++;
       if (this.rng() < lv.missChance) {
         // Rivals misread a target now and then, and pay the same price the player does
-        // (the 100m's targets, unless the event has its own: hurdles110.js).
+        // (the 100m's targets).
         const tg = CONFIG.sprint100.targets;
-        r.stumble(lv.missSpeedLoss ?? tg.missSpeedLoss, this.nextTapT);
-        interval += lv.missLockout ?? tg.missLockout;
+        r.stumble(tg.missGap, this.nextTapT);
+        interval += tg.missLockout;
       } else {
         r.stride(this.nextTapT);
       }

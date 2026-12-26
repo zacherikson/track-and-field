@@ -27,7 +27,7 @@ export function estimateTime(rate, { missAt = null, reaction = 0.25 } = {}) {
     while (nextTap < t + STEP) {
       if (r.mode === 'run' && missAt != null && !missed && r.x >= missAt) {
         missed = true;
-        r.stumble(tg.missSpeedLoss);
+        r.stumble(tg.missGap, nextTap);
         nextTap += tg.missLockout + 0.15;
         continue;
       }

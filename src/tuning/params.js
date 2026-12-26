@@ -7,45 +7,25 @@
  */
 export const GROUPS = [
   {
-    title: 'Tapping pace',
-    events: ['sprint100', 'hurdles110', 'longjump', 'polevault', 'javelin'], shared: true,
-    blurb: 'The game averages your recent correct taps into a pace. Your pace sets how fast the runner wants to go.',
+    title: 'Running',
+    events: ['sprint100', 'longjump', 'polevault', 'javelin'], shared: true,
+    blurb: 'Your speed comes straight from the gaps between your last few correct taps, as in the original. Shorter gaps, more speed.',
     params: [
-      { path: 'runner.cadenceForTopSpeed', label: 'Pace for top speed', unit: 'taps/s', min: 2, max: 8, step: 0.1, help: 'How fast you must hit targets to reach full speed. Lower is easier.' },
-      { path: 'runner.topSpeed', label: 'Top speed', unit: 'm/s', min: 8, max: 16, step: 0.1, kmh: true, help: 'The fastest anyone can run. Sets how low times can go.' },
-      { path: 'runner.speedCurve', label: 'Forgiveness curve', unit: '', min: 0.4, max: 1.6, step: 0.05, help: 'Below 1: slow tapping still goes fairly fast. Above 1: only fast tapping pays off.' },
-      { path: 'runner.cadenceSmoothing', label: 'Newest tap weight', unit: '', min: 0.1, max: 0.9, step: 0.05, help: 'How much the latest tap moves your pace. Higher = each tap matters more, but speed gets jumpier.' },
-    ],
-  },
-  {
-    title: 'Speeding up',
-    events: ['sprint100', 'hurdles110', 'longjump', 'polevault', 'javelin'], shared: true,
-    blurb: 'How quickly the runner catches up to the speed your pace asks for.',
-    params: [
-      { path: 'runner.minSpeed', label: 'Minimum speed', unit: 'm/s', min: 0, max: 9, step: 0.5, kmh: true, help: 'Your speed on the first tap out of the blocks, and the slowest you run after that, however slowly you tap. Stumbles can still dip below it briefly.' },
-      { path: 'runner.startPace', label: 'Starting pace', unit: 'taps/s', min: 2, max: 6, step: 0.1, help: 'The pace you are assumed to have on your first tap. Your real taps pull it toward your actual rhythm within a few steps.' },
-      { path: 'runner.accelMax', label: 'Acceleration', unit: 'm/s²', min: 3, max: 25, step: 0.5, help: 'Punchy vs. sluggish. Higher = speed responds to your taps sooner.' },
-      { path: 'runner.accelFalloff', label: 'Acceleration fade', unit: '%', scale: 100, min: 0, max: 0.95, step: 0.01, help: 'How much harder it gets to gain speed once you are already fast.' },
-    ],
-  },
-  {
-    title: 'Slowing down',
-    events: ['sprint100', 'hurdles110', 'longjump', 'polevault', 'javelin'], shared: true,
-    blurb: 'What happens when your pace drops or you stop tapping.',
-    params: [
-      { path: 'runner.coastDecel', label: 'Slow-down rate', unit: 'm/s²', min: 0.5, max: 15, step: 0.25, help: 'How fast you lose speed when your pace drops or you stop.' },
-      { path: 'runner.idleGrace', label: 'Hesitation allowance', unit: '× gap', min: 1, max: 3, step: 0.1, help: 'How much longer than your usual gap you can pause before you start slowing.' },
-      { path: 'runner.maxIntervalForAvg', label: 'Longest gap counted', unit: 'ms', scale: 1000, min: 0.3, max: 1.5, step: 0.05, help: 'After a long pause, lower = you get your pace back sooner.' },
+      { path: 'runner.baseSpeed', label: 'Slowest speed', unit: 'm/s', min: 4, max: 10, step: 0.1, kmh: true, help: 'What you run however slowly you tap. The original: 7.8 m/s.' },
+      { path: 'runner.gain', label: 'Tapping reward', unit: 'm/s per s', min: 0.2, max: 2, step: 0.05, help: 'Speed for every second your gaps are shorter than the longest possible. The original: 0.89.' },
+      { path: 'runner.gaps', label: 'Taps remembered', unit: '', min: 3, max: 20, step: 1, help: 'How many gaps count. More = slower to build speed, and a mistake lasts longer. The original: 10.' },
+      { path: 'runner.maxGap', label: 'Longest gap counted', unit: 'ms', scale: 1000, min: 0.3, max: 1.5, step: 0.0125, help: 'A pause counts as this at most. The original: 688 ms.' },
     ],
   },
   {
     title: 'Mistakes',
-    events: ['sprint100', 'hurdles110', 'longjump', 'polevault', 'javelin'], shared: true,
-    blurb: 'Tapping the wrong side. A mistake also leaves a gap in your taps, which pulls your pace down too.',
+    events: ['sprint100', 'longjump', 'polevault', 'javelin'], shared: true,
+    blurb: 'Tapping the wrong side, and mashing.',
     params: [
-      { path: 'sprint100.targets.missSpeedLoss', label: 'Speed lost', unit: 'm/s', min: 0, max: 5, step: 0.1, kmh: true, help: 'Taken away instantly on a wrong tap.' },
+      { path: 'sprint100.targets.missGap', label: 'Wrong side cost', unit: 's', min: 0, max: 4, step: 0.0625, help: 'Added to your gaps by a wrong tap. You slow at once, win most of it back in 4 taps and the rest by the 10th. The original: 1.56 s, about 1.5 m/s.' },
       { path: 'sprint100.targets.missLockout', label: 'Penalty pause', unit: 'ms', scale: 1000, min: 0, max: 0.8, step: 0.01, help: 'How long a wrong tap blocks your next tap. 0 = no pause, like the original.' },
-      { path: 'runner.minStrideInterval', label: 'Double-press guard', unit: 'ms', scale: 1000, min: 0, max: 0.15, step: 0.005, help: 'Taps this soon after a correct one are ignored, so slamming both thumbs can’t count twice.' },
+      { path: 'runner.mashGap', label: 'Mashing: too fast', unit: 'ms', scale: 1000, min: 0, max: 0.3, step: 0.005, help: 'Taps closer together than this count as mashing. 0 = no mashing rule. The original: about 140 ms.' },
+      { path: 'runner.mashLimit', label: 'Mashing: how many', unit: 'taps', min: 1, max: 12, step: 1, help: 'This many too-fast taps (slower ones take them off again) and you drop to your slowest speed until you pause. The original: 6.' },
     ],
   },
   {
@@ -60,10 +40,11 @@ export const GROUPS = [
   {
     title: 'Finish lean',
     events: ['sprint100', 'hurdles110'],
-    blurb: 'Near the line, taps stop counting and you coast into your lean.',
+    blurb: 'Near the line, taps stop counting and your speed holds until you lean.',
     params: [
       { path: 'dip.promptDistance', label: 'Lean zone length', unit: 'm', min: 5, max: 30, step: 1, help: 'How far before the line the orange pads appear.' },
-      { path: 'dip.carryDecel', label: 'Coasting slow-down', unit: 'm/s²', min: 0, max: 3, step: 0.1, help: 'Speed lost per second while coasting through the lean zone.' },
+      { path: 'dip.boost', label: 'Lean boost', unit: 'm/s', min: 0, max: 5, step: 0.1, help: 'Speed your chest gains when you lean, and loses once the boost runs out. The original: 1.9.' },
+      { path: 'dip.boostDistance', label: 'Boost length', unit: 'm', min: 1, max: 15, step: 0.25, help: 'How far the boost lasts: the best spot to lean is this far from the line. The original: 6.25 m.' },
     ],
   },
   {

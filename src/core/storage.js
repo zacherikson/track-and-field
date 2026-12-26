@@ -1,6 +1,8 @@
 // Tiny localStorage wrapper. Storage can throw (private mode, quota, disabled),
 // so every access is guarded and the game still works without persistence.
 import { survival } from '../survival/survival.js';
+import { boardKey } from '../events/boardKeys.js';
+
 const KEY = 'trackroyale.v1';
 
 /** Moves data saved under the game's old name (Thumbathlon) to its new key, once. */
@@ -71,16 +73,16 @@ export function forgetProgress() {
 }
 
 export function getBest(eventId) {
-  return load().best?.[eventId] ?? null;
+  return load().best?.[boardKey(eventId)] ?? null;
 }
 
 /** Sets (or with null, clears) a personal best outright: the online board's copy wins (online/bests.js). */
 export function setBest(eventId, value, lowerIsBetter = true) {
   const data = load();
   data.best ??= {};
-  if (value == null) delete data.best[eventId];
+  if (value == null) delete data.best[boardKey(eventId)];
   else {
-    data.best[eventId] = value;
+    data.best[boardKey(eventId)] = value;
     keepInTop(data, eventId, value, lowerIsBetter);
   }
   save(data);
@@ -91,11 +93,11 @@ export function setBest(eventId, value, lowerIsBetter = true) {
 export function submitBest(eventId, value, lowerIsBetter = true) {
   const data = load();
   data.best ??= {};
-  const prev = data.best[eventId];
+  const prev = data.best[boardKey(eventId)];
   const better = prev == null || (lowerIsBetter ? value < prev : value > prev);
   if (better) {
     if (prev != null) keepInTop(data, eventId, prev, lowerIsBetter); // the best it replaces stays on your top list
-    data.best[eventId] = value;
+    data.best[boardKey(eventId)] = value;
     save(data);
     progressChanged();
   }
@@ -114,7 +116,7 @@ export const TOP_N = 5;
  * one synced from the online board) shows as an entry with no details.
  */
 export function getTopMarks(boardId, lowerIsBetter = true) {
-  const list = Array.isArray(load().top?.[boardId]) ? load().top[boardId] : [];
+  const list = Array.isArray(load().top?.[boardKey(boardId)]) ? load().top[boardKey(boardId)] : [];
   const best = getBest(boardId);
   const better = (a, b) => (lowerIsBetter ? a < b : a > b);
   if (best != null && !list.some((e) => e.mark === best) && (!list.length || better(best, list[0].mark))) {
@@ -125,10 +127,10 @@ export function getTopMarks(boardId, lowerIsBetter = true) {
 
 /** Puts a best with no details (from before the list, or synced) on `data`'s top list, if it isn't there and makes it. */
 function keepInTop(data, boardId, mark, lowerIsBetter) {
-  const list = Array.isArray(data.top?.[boardId]) ? data.top[boardId] : [];
+  const list = Array.isArray(data.top?.[boardKey(boardId)]) ? data.top[boardKey(boardId)] : [];
   if (list.some((e) => e.mark === mark)) return;
   data.top ??= {};
-  data.top[boardId] = [...list, { mark, at: null, who: null, where: null }].sort((a, b) => (lowerIsBetter ? a.mark - b.mark : b.mark - a.mark)).slice(0, TOP_N);
+  data.top[boardKey(boardId)] = [...list, { mark, at: null, who: null, where: null }].sort((a, b) => (lowerIsBetter ? a.mark - b.mark : b.mark - a.mark)).slice(0, TOP_N);
 }
 
 /** Adds a mark to a board's top list if it makes it. Returns its place (1..TOP_N), or 0. */
@@ -140,7 +142,7 @@ export function addTopMark(boardId, entry, lowerIsBetter = true) {
   if (!place) return 0;
   const data = load();
   data.top ??= {};
-  data.top[boardId] = list;
+  data.top[boardKey(boardId)] = list;
   save(data);
   progressChanged();
   return place;
@@ -341,7 +343,7 @@ const GHOSTS = 'trackroyale.ghosts.v1';
 
 export function getGhost(eventId) {
   try {
-    return JSON.parse(localStorage.getItem(GHOSTS))?.[eventId] ?? null;
+    return JSON.parse(localStorage.getItem(GHOSTS))?.[boardKey(eventId)] ?? null;
   } catch {
     return null;
   }
@@ -353,7 +355,7 @@ export function saveGhostIfBetter(ev, run) {
   if (prev && Number.isFinite(prev.mark) && (ev.lowerIsBetter ? prev.mark <= run.mark : prev.mark >= run.mark)) return false;
   try {
     const all = JSON.parse(localStorage.getItem(GHOSTS)) || {};
-    all[ev.id] = run;
+    all[boardKey(ev.id)] = run;
     localStorage.setItem(GHOSTS, JSON.stringify(all));
     return true;
   } catch {
@@ -365,8 +367,8 @@ export function saveGhostIfBetter(ev, run) {
 export function setGhost(eventId, run) {
   try {
     const all = JSON.parse(localStorage.getItem(GHOSTS)) || {};
-    if (run) all[eventId] = run;
-    else delete all[eventId];
+    if (run) all[boardKey(eventId)] = run;
+    else delete all[boardKey(eventId)];
     localStorage.setItem(GHOSTS, JSON.stringify(all));
   } catch {
     /* ignore */

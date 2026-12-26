@@ -82,6 +82,9 @@ test('a 100m that lies is caught: a better time claimed, faster physics sent alo
   assert.equal(code(() => checkRun(ev((e) => (e[stride + 1] += 5)))), 'bad-ghost', 'a stride timed outside its step');
   assert.equal(code(() => checkRun(ev((e) => (e[e.length - 4] = 0)))), 'bad-ghost', 'steps out of order');
   assert.equal(code(() => checkRun(ev((e) => e.push(e.at(-4), e.at(-3), 1, -50)))), 'bad-ghost', 'a stumble that speeds you up');
+  const miss = g.ev.findIndex((x, i) => i % 4 === 2 && x === 1);
+  assert.ok(miss > 0, 'the run has a wrong tap');
+  assert.equal(code(() => checkRun(ev((e) => (e[miss + 1] = 0.1)))), 'bad-ghost', 'a stumble that costs less than the game\'s');
   assert.equal(code(() => checkRun(ev((e) => e.push(e.at(-4), e.at(-3), 9, 0)))), 'bad-ghost', 'an unknown input');
   assert.equal(code(() => checkRun({ ...g, off: 0.5 })), 'bad-ghost');
   assert.equal(code(() => checkRun({ ...g, v: 99 })), 'bad-ghost');
@@ -137,7 +140,7 @@ test('posting: on the board under your username if it beats yours; the 100m with
   await writeAthlete(env, 'u1', kept, s.o);
   const r = await s.call({ board: 'sprint100', mark: g.mark, ghost: { ...g, athlete: '~2forged' } });
   assert.deepEqual([r.status, r.improved, r.best], [200, true, g.mark]);
-  const doc = await s.read('leaderboards/sprint100/runs/u1');
+  const doc = await s.read('leaderboards/sprint100v2/runs/u1');
   assert.deepEqual([doc.name, doc.mark, doc.v, doc.ghost.mark, doc.ghost.athlete, doc.ghost.ev.length], ['Kai', g.mark, 1, g.mark, kept, g.ev.length]);
   // A slower one doesn't replace it; a faster one does.
   const slow = run(0.3, 5);
@@ -146,7 +149,7 @@ test('posting: on the board under your username if it beats yours; the 100m with
   const fast = run(0.17, 9);
   assert.ok(fast.mark < g.mark);
   assert.equal((await s.call({ board: 'sprint100', mark: fast.mark, ghost: fast })).improved, true);
-  assert.equal((await s.read('leaderboards/sprint100/runs/u1')).mark, fast.mark);
+  assert.equal((await s.read('leaderboards/sprint100v2/runs/u1')).mark, fast.mark);
 });
 
 test('posting: a field event with its recording, points with none; refusals leave the board alone', async () => {

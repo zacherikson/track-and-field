@@ -44,10 +44,8 @@ export class TargetSequence {
  * Judges presses against the current target and drives the Runner.
  *
  *   press on the lit side          -> 'hit'   (a stride; next target appears)
- *   press on the other side        -> 'miss'  (stumble: lose speed, brief lockout)
+ *   press on the other side        -> 'miss'  (stumble: lose speed, most of it for about four strides)
  *   press during a miss lockout    -> 'locked'
- *   press within minStrideInterval of the last hit -> 'double press' (ignored,
- *     so drumming both thumbs at once can't score two strides per chord)
  *   no target / runner not running -> 'no target' / 'not running' (ignored)
  */
 export class StrideTargets {
@@ -57,7 +55,6 @@ export class StrideTargets {
     this.seq = new TargetSequence(cfg, rng);
     this.target = null;
     this.lockedUntil = -Infinity;
-    this.lastHitT = -Infinity;
     this.hits = 0;
     this.misses = 0;
   }
@@ -68,22 +65,19 @@ export class StrideTargets {
     this.target = this.seq.next();
     this.targetT = t;
     this.lockedUntil = -Infinity;
-    this.lastHitT = -Infinity;
   }
 
   press(side, t) {
     if (this.target == null) return 'no target';
     if (t < this.lockedUntil) return 'locked';
-    if (t - this.lastHitT < this.runner.p.minStrideInterval) return 'double press';
     if (side !== this.target) {
       this.misses++;
       this.lockedUntil = t + this.cfg.missLockout;
-      this.runner.stumble(this.cfg.missSpeedLoss, t);
+      this.runner.stumble(this.cfg.missGap, t);
       return 'miss';
     }
     if (this.runner.stride(t) !== 'ok') return 'not running';
     this.hits++;
-    this.lastHitT = t;
     this.target = this.seq.next();
     this.targetT = t;
     return 'hit';

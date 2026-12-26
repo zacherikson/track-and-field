@@ -1,6 +1,7 @@
 import { CONFIG } from '../config.js';
 import { aiLevel } from '../survival/survival.js';
 import { clamp } from '../core/math.js';
+import { Hurdler } from '../athletes/hurdler.js';
 import { LaneRace } from './laneRace.js';
 import { ButtonSet, HurdleRun, HurdleAI, hurdlePositions } from './hurdleRules.js';
 import { liveRandom } from '../core/random.js';
@@ -49,6 +50,10 @@ export class Hurdles110 extends LaneRace {
     this.ghostSpec = this.live ? null : pickGhost(this.ev, (d) => isTrace(d, this.ev.id, this.traceProps)); // a live race has real people instead
     super.enter();
     this.set = new ButtonSet(this.player.runner, this.cfg, liveRandom(this.live, this.stage, 'buttons')); // live: the same sets for everyone
+  }
+
+  makeRunner(startX) {
+    return new Hurdler(this.runnerParams, undefined, startX);
   }
 
   createAI(runner, prev = null) {

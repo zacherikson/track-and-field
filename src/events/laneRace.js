@@ -131,7 +131,7 @@ export class LaneRace {
       const isPlayer = lane === cfg.playerLane;
       if ((this.live || !hasRivals() || !rivalLanes.has(lane)) && !isPlayer) continue; // Training: just you (and your ghost)
       const who = isPlayer ? chosenPlayer(this.ev.id) : rivals.pop();
-      const runner = new Runner(this.runnerParams, undefined, cfg.startX); // event-specific physics, if any
+      const runner = this.makeRunner(cfg.startX);
       athletes.push({
         lane,
         isPlayer,
@@ -233,6 +233,11 @@ export class LaneRace {
   }
 
   /** A rival's thumbs. `prev` is their controller from the last race (keeps their pace). */
+  /** An athlete's physics (the hurdles have their own). */
+  makeRunner(startX) {
+    return new Runner(undefined, undefined, startX);
+  }
+
   createAI(runner, prev = null) {
     return new AIController(runner, this.difficulty, prev?.cadence);
   }
@@ -886,7 +891,7 @@ export class LaneRace {
     const lines = [
       `state ${this.state}`,
       `cadence ${c.toFixed(1)} taps/s`,
-      `target ${r.targetSpeed(c).toFixed(2)} m/s  v ${r.v.toFixed(2)}`,
+      `v ${r.v.toFixed(2)} m/s${r.mashing ? '  MASHING' : ''}`,
       `x ${r.x.toFixed(1)}m  taps ${r.taps}`,
     ];
     lines.forEach((l, i) => text(ctx, l, 12 + view.safe.l, 90 + i * 16, { size: 12, align: 'left', weight: 500, shadow: true }));

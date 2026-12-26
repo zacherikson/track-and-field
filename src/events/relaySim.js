@@ -25,9 +25,9 @@ const STEP = CONFIG.loop.fixedStep;
  * @param legs      its four Runners (the race draws them), or new ones
  */
 export class RelayTeamSim {
-  constructor({ cfg, level, exchange, rng, legs = null, runnerParams }) {
+  constructor({ cfg, level, exchange, rng, legs = null }) {
     this.cfg = cfg;
-    this.legs = legs ?? [0, 1, 2, 3].map((k) => new Runner(runnerParams, undefined, k === 0 ? cfg.startX : exchangeSpot(cfg, k - 1).wait));
+    this.legs = legs ?? [0, 1, 2, 3].map((k) => new Runner(undefined, undefined, k === 0 ? cfg.startX : exchangeSpot(cfg, k - 1).wait));
     this.ais = this.legs.map((r) => new AIController(r, level, null, rng));
     this.exchanges = [0, 1, 2].map((k) => new Exchange(cfg, k, this.legs[k], this.legs[k + 1], exchange, rng));
     this.leg = 0; // who has the baton

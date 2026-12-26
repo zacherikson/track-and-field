@@ -1,3 +1,4 @@
+import { boardKey, boardOf } from '../../src/events/boardKeys.js';
 import { verifyToken } from './auth.js';
 import { changeWallet, readWallet, hasAdmin, getDocs, setDocs } from './firestoreAdmin.js';
 import { allOffers } from './shopStore.js';
@@ -171,7 +172,7 @@ export async function handleApi(request, env, path, deps = {}) {
  */
 async function accountProgress(env, uid, deps) {
   const get = deps.getDocs ?? getDocs;
-  const [saved, ...entries] = await get(env, [`progress/${uid}`, ...STANDARD_EVENTS.map((id) => `leaderboards/${id}/runs/${uid}`)]);
+  const [saved, ...entries] = await get(env, [`progress/${uid}`, ...STANDARD_EVENTS.map((id) => `leaderboards/${boardKey(id)}/runs/${uid}`)]);
   const top = Object.fromEntries(STANDARD_EVENTS.map((id, i) => [id, typeof entries[i]?.mark === 'number' ? [{ mark: entries[i].mark }] : []]));
   return { beaten: cleanProgress(saved).beaten, top };
 }
@@ -184,7 +185,7 @@ async function progress(env, uid, body, deps) {
     const sent = cleanProgress(body?.progress, true);
     // Marks on a board the server knows have to be possible there (marks.js); the rest go.
     for (const [id, list] of Object.entries(sent.top)) {
-      const board = Object.hasOwn(BOARDS, id) ? BOARDS[id] : null;
+      const board = Object.hasOwn(BOARDS, boardOf(id)) ? BOARDS[boardOf(id)] : null;
       if (board) sent.top[id] = list.filter((e) => e.mark >= board.min && e.mark <= board.max);
     }
     const [doc] = await get(env, [`progress/${uid}`]);
@@ -207,14 +208,14 @@ async function mark(env, uid, body, deps) {
     if (typeof name !== 'string' || !name) return json({ error: 'no-name' }, 409);
     if (body?.action === 'rename') {
       const ids = Object.keys(BOARDS);
-      const mine = await get(env, ids.map((id) => `leaderboards/${id}/runs/${uid}`));
+      const mine = await get(env, ids.map((id) => `leaderboards/${boardKey(id)}/runs/${uid}`));
       const stale = ids.filter((id, i) => mine[i] && mine[i].name !== name);
-      await set(env, stale.map((id) => ({ path: `leaderboards/${id}/runs/${uid}`, data: { name }, only: ['name'] })));
+      await set(env, stale.map((id) => ({ path: `leaderboards/${boardKey(id)}/runs/${uid}`, data: { name }, only: ['name'] })));
       return json({ renamed: stale.length });
     }
     const checked = checkMark(body?.board, body?.mark, body?.ghost ?? null);
     const id = body.board;
-    const entry = `leaderboards/${id}/runs/${uid}`;
+    const entry = `leaderboards/${boardKey(id)}/runs/${uid}`;
     const prev = (await get(env, [entry]))[0]?.mark;
     if (typeof prev === 'number' && !beats(checked.board, checked.mark, prev)) return json({ improved: false, best: prev });
     const doc = { name, mark: checked.mark, v: 1 };
@@ -224,7 +225,7 @@ async function mark(env, uid, body, deps) {
       checked.ghost.athlete = (await playersAthlete(env, uid, '', deps.athlete ?? {})) || null;
       if (checked.traced) {
         doc.traced = true;
-        docs.push({ path: `ghosts/${id}/runs/${uid}`, data: { mark: checked.mark, ghost: checked.ghost, v: 1 }, stamp: 'createdAt' });
+        docs.push({ path: `ghosts/${boardKey(id)}/runs/${uid}`, data: { mark: checked.mark, ghost: checked.ghost, v: 1 }, stamp: 'createdAt' });
       } else doc.ghost = checked.ghost;
     }
     await set(env, docs);

@@ -6,9 +6,9 @@ import { points } from '../src/events/scoring.js';
 const EVENTS = ['sprint100', 'hurdles110', 'longjump', 'polevault', 'javelin'];
 // tools/simulate.mjs's players: the same skill in every event.
 const TIERS = {
-  casual: { sprint100: 9.7, hurdles110: 14.4, longjump: 6.85, polevault: 3.65, javelin: 77 },
-  good: { sprint100: 8.75, hurdles110: 12.3, longjump: 8.1, polevault: 4.5, javelin: 85 },
-  perfect: { hurdles110: 11.25, longjump: 10.35, polevault: 6.5, javelin: 100.5 },
+  casual: { sprint100: 9.6, hurdles110: 14.4, longjump: 7.65, polevault: 4.3, javelin: 87.5 },
+  good: { sprint100: 9.1, hurdles110: 12.3, longjump: 8.6, polevault: 4.95, javelin: 92 },
+  perfect: { sprint100: 8.55, hurdles110: 11.25, longjump: 9.95, polevault: 5.6, javelin: 99.5 },
 };
 
 test('the same skill scores the same in every event', () => {
@@ -17,19 +17,15 @@ test('the same skill scores the same in every event', () => {
   }
 });
 
-test("the 100m's best on the board (8.28 s) is worth 1250", () => {
-  assert.equal(points('sprint100', 8.28), 1250);
-});
-
-test('a perfect tournament is about 6000', () => {
-  const total = points('sprint100', 8.28) + EVENTS.slice(1).reduce((s, ev) => s + points(ev, TIERS.perfect[ev]), 0);
-  assert.equal(total, 6050);
+test('a perfect tournament is 6000', () => {
+  const total = EVENTS.reduce((s, ev) => s + points(ev, TIERS.perfect[ev]), 0);
+  assert.equal(total, 6000);
 });
 
 test('better marks never score less, and a record past perfect still scores more', () => {
   const step = (ev, m) => (ev === 'sprint100' || ev === 'hurdles110' ? -m : m);
   for (const ev of EVENTS) {
-    const p = TIERS.perfect[ev] ?? 8.28;
+    const p = TIERS.perfect[ev];
     let prev = -1;
     for (let k = 0; k <= 400; k++) {
       const mark = p - step(ev, p * (1 - k / 330)); // from hopeless to past perfect

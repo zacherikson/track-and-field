@@ -6,6 +6,7 @@
 //
 import { CONFIG } from '../src/config.js';
 import { Runner } from '../src/athletes/runner.js';
+import { Hurdler } from '../src/athletes/hurdler.js';
 import { AIController } from '../src/athletes/ai.js';
 import { StrideTargets } from '../src/events/strideTargets.js';
 import { ButtonSet, HurdleRun, HurdleAI, hurdlePositions } from '../src/events/hurdleRules.js';
@@ -150,7 +151,7 @@ for (const name of LEVELS) {
   console.log(`${name.padEnd(10)} individual ${q(all, 0)}–${q(all, 1)} (median ${q(all, 0.5)}); winner median ${q(winners, 0.5)}, fastest 10% ${q(winners, 0.1)}`);
 }
 
-console.log(`\nFINISH LEAN from 10.5 m/s (meters early vs. ideal, ideal ≈ ${(10.5 * DIP.riseTime + DIP.reach).toFixed(1)}m out)`);
+console.log(`\nFINISH LEAN from 10.5 m/s (meters early vs. ideal, ideal ≈ ${(DIP.boostDistance + DIP.torsoLead).toFixed(1)}m out)`);
 function dipRace(errM) {
   const r = new Runner();
   r.started = true;
@@ -160,7 +161,6 @@ function dipRace(errM) {
   let t = 0;
   while (t < 10) {
     if (errM != null && r.mode === 'carry' && D - r.x <= r.idealDipDistance() + errM) r.lean();
-    if (r.mode === 'run') r.stride(t); // got up after a crash: keep running
     r.update(STEP, t);
     const c = r.crossing(D, t, STEP);
     if (c != null) return c;
@@ -185,7 +185,7 @@ const hurdleParams = () => ({ ...CONFIG.runner, ...HC.runner });
  * wrong number, which costs `recover` s to put right.
  */
 function hurdleRace({ react, gap, err = 0.02, recover = 0.15 }) {
-  const r = new Runner(hurdleParams(), undefined, HC.startX);
+  const r = new Hurdler(hurdleParams(), undefined, HC.startX);
   const set = new ButtonSet(r, HC);
   const run = new HurdleRun(HPOS, HC.clear);
   r.go(0);
@@ -222,7 +222,7 @@ function hurdleRace({ react, gap, err = 0.02, recover = 0.15 }) {
 }
 
 function hurdleAiRace(level) {
-  const r = new Runner(hurdleParams(), undefined, HC.startX);
+  const r = new Hurdler(hurdleParams(), undefined, HC.startX);
   const lv = { ...CONFIG.ai[level], ...HC.ai[level], missSpeedLoss: HC.missSpeedLoss };
   const ai = new HurdleAI(r, lv);
   const run = new HurdleRun(HPOS, HC.clear);
@@ -463,7 +463,7 @@ function relayRace(level, exchange) {
   return { time: null, exs };
 }
 
-console.log('\n4x100m RELAY (steady player, every exchange the same; the 100m’s 8.9s record is about 4.15 taps/s)');
+console.log('\n4x100m RELAY (steady player, every exchange the same)');
 const steady = (rate) => ({ ...CONFIG.ai.pro, cadence: [rate, rate], jitter: 0, missChance: 0, reaction: [0.2, 0.2], dipError: [0, 0], fatigue: 0 });
 for (const [label, pass, take] of [
   ['PASS at 2.4m, TAKE at full reach (perfect)', 2.4, RC.reach - 0.05],

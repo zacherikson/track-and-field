@@ -51,8 +51,8 @@ export const beats = (board, a, b) => (board.lower ? a < b : a > b);
 
 /**
  * A 100m recording's inputs, as a phone could have made them: in order, each
- * stride inside (or a little before) the physics step it landed in, no stumble that
- * speeds you up, and not more taps than thumbs manage. Throws MarkError('bad-ghost').
+ * stride inside (or a little before) the physics step it landed in, every stumble
+ * costing what the game's do, and not more taps than thumbs manage. Throws MarkError('bad-ghost').
  */
 export function checkRun(g) {
   const bad = (why) => new MarkError('bad-ghost', why);
@@ -68,15 +68,14 @@ export function checkRun(g) {
     const [n, t, code, value] = ev.slice(i, i + 4);
     if (!Number.isInteger(n) || n < lastN) throw bad('order');
     lastN = n;
-    if (code === 0) {
-      // A stride carries its own time, which sets your rhythm: it has to be when it says it was.
+    if (code === 0 || code === 1) {
+      // A tap carries its own time, which sets your rhythm: it has to be when it says it was.
       const from = g.off + n * step;
       if (t > from + step + 1e-6 || t < from - LATE) throw bad('timing');
-      if (t < lastT) throw bad('stride order');
+      if (t < lastT) throw bad('tap order');
       lastT = t;
-      strides++;
-    } else if (code === 1) {
-      if (value < 0) throw bad('stumble');
+      if (code === 0) strides++;
+      else if (value !== CONFIG.sprint100.targets.missGap) throw bad('stumble');
     } else if (code !== 2) throw bad('code');
   }
   return strides;

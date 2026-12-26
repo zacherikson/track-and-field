@@ -566,7 +566,8 @@ src/core/
   audio.js            music in the menus, each venue's background and cues (VENUE_SOUNDS), the late hits' punches and slams: recordings from audio/ (FILES) or made in code
   ui.js, math.js, storage.js
 src/athletes/
-  runner.js           shared runner physics (player and AI)
+  runner.js           shared runner physics (player and AI): speed from your last ten gaps, the mashing rule, the finish lean
+  hurdler.js          the hurdles' own pace on top of it (until they follow the original's)
   ai.js               AI "thumbs": taps at a personal cadence
   stickFigure.js      the skeleton: blendable poses (blocks, set, run, stand, hurdle), joints, stick-figure drawing
   sprites.js          drawn body-part sprites hung on that skeleton, with faces (focus, strain, joy, shock)
@@ -574,6 +575,7 @@ src/athletes/
   roster.js           the six athletes (kit, skin, hairstyle); who you play each event as, and your rivals
 src/events/
   registry.js         event list for the menu
+  boardKeys.js        where each board's marks are kept (a new key = a fresh board)
   strideTargets.js    100m random targets (max 2 in a row) + hit/miss judging
   runUp.js            the field events' run-up: the 100m's targets on the pads, your taps, the carry zone
   runUpRules.js       the field events' run-up, pure: a rival's (or a steady tapper's) run-up speed, the run pose
@@ -690,21 +692,17 @@ database.rules.json   Realtime Database security rules (live play used it before
   so a thumb never "misses". The results screen shows how many touches the phone
   delivered, how many the game judged, and any the phone cancelled.
 - **Skill over mashing.** In the 100m the lit side is random, but never three in a
-  row on one side. Wrong taps cost speed and briefly lock you out, so reading (and
-  pre-empting a forced switch) beats hammering. `tools/simulate.mjs` proves it by
+  row on one side. Wrong taps cost speed for the next few, and mashing drops
+  you to your slowest, so reading (and pre-empting a forced switch) beats hammering. `tools/simulate.mjs` proves it by
   racing readers, mashers and drummers through the real rules.
-- **Tuning "feel".** Speed doesn't jump on each tap. Correct taps become a smoothed
-  *cadence*, cadence sets a *target speed*, and actual speed chases the target with
-  limited acceleration and deceleration. That separation gives each part of the
-  feel its own knob:
-  - responsiveness: `cadenceSmoothing`
-  - reward curve: `speedCurve`
-  - the start: `minSpeed` and `startPace` (you leave the blocks at minSpeed with a
-    strong assumed pace; your real taps pull it toward your actual rhythm, so
-    you start fast and only slow down if you can't keep it up, never below
-    minSpeed)
-  - explosiveness: `accelMax`
-  - punishment for stopping: `coastDecel`
+- **Tuning "feel".** The running is the original's: your speed comes straight from
+  the gaps between your last ten correct taps, with no inertia, so a good burst or a
+  hesitation shows at once. Its knobs, in `CONFIG.runner`:
+  - the slowest you run: `baseSpeed`
+  - the reward for tapping faster: `gain`
+  - how quickly speed builds and how long a mistake lasts: `gaps`
+  - what a wrong tap costs: `sprint100.targets.missGap`
+  - the mashing rule: `mashGap`, `mashLimit`
 - **Juice.** Small feedback makes input feel good: a ring burst on each hit, a red ✕
   on a wrong-side tap, a target that pops in where your thumb already is, a
   pair of orange lean pads, a parallax crowd and grass, and a speed bar.

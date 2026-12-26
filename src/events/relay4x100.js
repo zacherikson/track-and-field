@@ -98,7 +98,7 @@ export class Relay4x100 extends Sprint100 {
     const kit = { shirt: cap.colors.shirt, shorts: cap.colors.shorts };
     const team = { lane, isPlayer, name: `Team ${cap.name}`, mark: null, status: 'ok', idlePhase: rand(0, Math.PI * 2), exchanges: [] };
     team.legs = squad.map((who, k) => {
-      const runner = new Runner(this.runnerParams, undefined, k === 0 ? cfg.startX : exchangeSpot(cfg, k - 1).wait);
+      const runner = new Runner(undefined, undefined, k === 0 ? cfg.startX : exchangeSpot(cfg, k - 1).wait);
       const colors = { ...who.colors, ...kit };
       return { who, colors, runner, ai: ai ? this.createAI(runner) : null, view: { lane, runner, colors, legIndex: k, team, idlePhase: rand(0, Math.PI * 2), mark: null } };
     });

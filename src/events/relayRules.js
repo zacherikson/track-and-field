@@ -50,19 +50,14 @@ export function glide(r, dt) {
 }
 
 /**
- * Hands a runner over to strides at time t, at the speed they have. Like the
- * start out of the blocks, their pace is assumed to be at least startPace (or
- * whatever their speed already needs), so they drive on, and their own taps
- * pull it toward their real rhythm from there.
+ * Hands a runner over to strides at time t: their gaps are what the speed they
+ * have is worth, and their own taps take over from there.
  */
 export function takeOver(r, t) {
-  const p = r.p;
-  const pace = Math.max(p.startPace, p.cadenceForTopSpeed * Math.pow(Math.min(1, r.v / p.topSpeed), 1 / p.speedCurve));
   r.started = true;
   r.mode = 'run';
-  r.taps = Math.max(1, r.taps); // past the start: no launch out of the blocks
-  r.avgInterval = 1 / Math.max(0.5, pace);
-  r.lastTapT = t;
+  r.taps = Math.max(1, r.taps); // past the start: they're running already
+  r.setPace(r.v, t);
 }
 
 export class Exchange {

@@ -3,7 +3,7 @@ import { Runner } from '../athletes/runner.js';
 /**
  * GHOSTS: a recorded run that races again later, see-through, in another lane.
  *
- * A Runner only ever changes through stride(t), stumble(loss, t) and lean() (see
+ * A Runner only ever changes through stride(t), stumble(gap, t) and lean() (see
  * runner.js), so a run is fully described by those calls, the physics step each
  * one landed in, and the physics numbers that were in force. Replaying the same
  * calls through a fresh Runner on the same step grid reproduces the run, and its
@@ -22,11 +22,11 @@ import { Runner } from '../athletes/runner.js';
  *   { v, mark, off, step, distance, startX, prompt, athlete, runner: {...}, dip: {...},
  *     ev: [n, t, code, value, n, t, code, value, ...] }
  * n = physics step since the gun, t = seconds since the gun,
- * code 0 = stride, 1 = stumble (value = speed lost), 2 = lean.
+ * code 0 = stride, 1 = stumble (value = the gap it adds, s), 2 = lean.
  *
  * Pure logic (no DOM), so it can run in Node.
  */
-export const GHOST_VERSION = 1;
+export const GHOST_VERSION = 2; // 2 (1.24.0): the original's running model
 export const MAX_EVENTS = 1000; // a 100m run is ~60 events; this is a sanity cap for data from the network
 
 const CODES = { stride: 0, stumble: 1, lean: 2 };
@@ -133,6 +133,11 @@ export function replayMark(data) {
 const finite = (x) => typeof x === 'number' && Number.isFinite(x);
 const numbers = (o, like) => o && typeof o === 'object' && Object.keys(like).every((k) => typeof like[k] !== 'number' || finite(o[k]));
 
+/** True if a run's physics numbers are all there, and none would stall the replay. */
+export function playable({ runner, dip }, like) {
+  return !!numbers(runner, like.runner) && !!numbers(dip, like.dip) && Number.isInteger(runner.gaps) && runner.gaps > 0 && runner.gaps <= 50 && runner.maxGap > 0;
+}
+
 /**
  * True if `data` is a ghost this version can replay. Ghosts can come from the
  * network, so check the shape before handing it to the physics. `like` gives the
@@ -142,7 +147,7 @@ export function isReplayable(data, like) {
   if (!data || typeof data !== 'object' || data.v !== GHOST_VERSION) return false;
   if (![data.mark, data.off, data.step, data.distance, data.startX, data.prompt].every(finite)) return false;
   if (data.step < 1 / 1000 || data.step > 1 / 30 || data.off > 0 || data.off < -data.step) return false;
-  if (!numbers(data.runner, like.runner) || !numbers(data.dip, like.dip)) return false;
+  if (!playable(data, like)) return false;
   const ev = data.ev;
   return Array.isArray(ev) && ev.length % 4 === 0 && ev.length <= MAX_EVENTS * 4 && ev.every(finite);
 }

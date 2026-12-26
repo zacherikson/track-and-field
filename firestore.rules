@@ -98,9 +98,10 @@ service cloud.firestore {
 
     // The online boards: one per event, plus the tournament's and survival's. Anyone's
     // to read, nobody's to write: the meet server keeps them (server/src/marks.js,
-    // POST /api/mark), checking each mark before it goes up.
+    // POST /api/mark), checking each mark before it goes up. A board that's been
+    // reset is kept under a new key (src/events/boardKeys.js).
     match /leaderboards/{event}/runs/{uid} {
-      allow read: if event in ['sprint100', 'longjump', 'hurdles110', 'polevault', 'javelin', 'tournament', 'teamtournament', 'survival'];
+      allow read: if event in ['sprint100', 'sprint100v2', 'longjump', 'hurdles110', 'polevault', 'javelin', 'tournament', 'teamtournament', 'survival'];
       allow write: if false;
     }
 

@@ -1,6 +1,6 @@
 import { CONFIG } from '../config.js';
 import { Runner } from '../athletes/runner.js';
-import { GhostRun, GHOST_VERSION, MAX_EVENTS } from './ghost.js';
+import { GhostRun, GHOST_VERSION, MAX_EVENTS, playable } from './ghost.js';
 
 /**
  * Another player's runner in a live race (live.js), replayed from their inputs
@@ -83,8 +83,7 @@ function usable(run) {
   if (!run || typeof run !== 'object' || run.v !== GHOST_VERSION) return false;
   if (![run.off, run.step, run.distance, run.startX, run.prompt].every(finite)) return false;
   if (run.step < 1 / 1000 || run.step > 1 / 30 || run.off > 0 || run.off < -run.step) return false;
-  const numbers = (o, like) => o && typeof o === 'object' && Object.keys(like).every((k) => typeof like[k] !== 'number' || finite(o[k]));
-  if (!numbers(run.runner, CONFIG.runner) || !numbers(run.dip, CONFIG.dip)) return false;
+  if (!playable(run, CONFIG)) return false;
   const ev = run.ev;
   return Array.isArray(ev) && ev.length % 4 === 0 && ev.length <= MAX_EVENTS * 4 && ev.every(finite);
 }

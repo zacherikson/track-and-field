@@ -87,7 +87,7 @@ export const SPECIAL_EVENTS = [
     id: 'relay4x100',
     name: '4×100m Relay',
     special: true,
-    record: 33.8, // what the 100m record's pace runs with three perfect exchanges (tools/simulate.mjs)
+    record: 34.3, // what 4.15 taps a second runs with three perfect exchanges (tools/simulate.mjs)
     unit: 's',
     lowerIsBetter: true,
     available: true,
@@ -100,7 +100,7 @@ export const SPECIAL_EVENTS = [
     id: 'timetrial',
     name: 'Time Trial',
     special: true,
-    record: 49.9, // the 100m record's pace (4.15 taps/s) with every shift, the tuck and the throw right (tools/simulate.mjs)
+    record: 49.9, // 4.15 taps a second with every shift, the tuck and the throw right (tools/simulate.mjs)
     unit: 's',
     lowerIsBetter: true,
     available: true,

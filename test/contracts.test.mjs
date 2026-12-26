@@ -39,7 +39,7 @@ test('Pro needs live medals as well as the Pro campaign', () => {
 
 test('medals and standards met make a better grade, with better pay', () => {
   assert.equal(medalPoints({ gold: 1, silver: 2, bronze: 3 }), 18);
-  const top = { sprint100: [{ mark: 11.0 }], hurdles110: [{ mark: 15.2 }], longjump: [{ mark: 6.5 }, { mark: 6.0 }], polevault: [{ mark: 3.1 }], javelin: [{ mark: 72 }] };
+  const top = { sprint100: [{ mark: 10.5 }], hurdles110: [{ mark: 15.2 }], longjump: [{ mark: 7.1 }, { mark: 6.0 }], polevault: [{ mark: 3.7 }], javelin: [{ mark: 80 }] };
   assert.deepEqual(standardsMet('scholarship', top), ['sprint100', 'longjump', 'polevault', 'javelin']); // hurdles 15.2 misses 14.7
   const [starter] = offers({ contract: null, progress: { ...beatenHS, top }, wallet: {} }); // 4 standards = 8 points
   assert.equal(K.grades[starter.grade].name, 'Starter');

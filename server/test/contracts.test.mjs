@@ -1,6 +1,7 @@
 // Contracts on the server (src/api.js /api/contract, the contract kept with the
 // wallet in src/firestoreAdmin.js): signing, daily pay, the clause counted from
 // races. Against a fake Google. Run: npm test
+import { boardKey } from '../../src/events/boardKeys.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleApi } from '../src/api.js';
@@ -35,7 +36,7 @@ function server() {
   // Your saved progress (what you've beaten), and your marks on the boards the server keeps (`top`: the standards come from those).
   const progress = (p) => {
     g.docs.set(`${base}/progress/u1`, Object.fromEntries(Object.entries({ ...p, top: {} }).map(([k, v]) => [k, rest(v)])));
-    for (const [id, list] of Object.entries(p.top ?? {})) g.docs.set(`${base}/leaderboards/${id}/runs/u1`, { name: rest('Kai'), mark: rest(list[0].mark), v: rest(1) });
+    for (const [id, list] of Object.entries(p.top ?? {})) g.docs.set(`${base}/leaderboards/${boardKey(id)}/runs/u1`, { name: rest('Kai'), mark: rest(list[0].mark), v: rest(1) });
   };
   const call = async (path, body) => (await handleApi(new Request(`https://x/api/${path}`, { method: 'POST', headers: { Authorization: 'Bearer good' }, body: JSON.stringify(body) }), env, path, deps)).json();
   return { g, progress, call, days: (n) => (now += n * DAY) };
@@ -55,7 +56,7 @@ test('no campaign beaten: no offers, nothing paid', async () => {
 
 test('beat High School: sign the Scholarship, a bonus and the day\'s pay, then once a day', async () => {
   const s = server();
-  s.progress({ beaten: { highschool: { tournament: true } }, top: { sprint100: [{ mark: 10.9 }] }, v: 1 });
+  s.progress({ beaten: { highschool: { tournament: true } }, top: { sprint100: [{ mark: 10.4 }] }, v: 1 });
   const open = await s.call('contract', { action: 'open', tz: UTAH });
   assert.deepEqual(open.offers.map((o) => [o.tier, o.met]), [['scholarship', ['sprint100']]]);
   const signed = await s.call('contract', { action: 'sign', tier: 'scholarship', tz: UTAH });

@@ -1,3 +1,4 @@
+import { boardKey, boardOf } from '../events/boardKeys.js';
 import { getPlayerName, setPlayerName } from '../core/storage.js';
 import { toWire, fromWire } from './trace.js';
 import { athleteOf, withoutGear } from './athlete.js';
@@ -23,7 +24,7 @@ import { athleteOf, withoutGear } from './athlete.js';
  * events' recordings are frame by frame (online/trace.js) and much bigger, so
  * they sit in ghosts/, fetched only to race one; `traced: true` says there is
  * one for this mark. A board is an event from registry.js or TOURNAMENT_BOARD:
- * { id, lowerIsBetter }.
+ * { id, lowerIsBetter }; boardId is where it's kept (events/boardKeys.js).
  * firestore.rules says who may write what.
  *
  * The Firebase SDK is loaded from Google's CDN the first time something is
@@ -360,7 +361,7 @@ export const docId = (doc) => doc.name.slice(doc.name.lastIndexOf('/') + 1);
 
 /** Your place on the board for a mark (1 = best), by counting the better ones. */
 async function restRank(board, mark) {
-  const res = await rest(`leaderboards/${board.id}:runAggregationQuery`, {
+  const res = await rest(`leaderboards/${boardKey(board.id)}:runAggregationQuery`, {
     structuredAggregationQuery: {
       structuredQuery: {
         from: [{ collectionId: 'runs' }],
@@ -398,7 +399,7 @@ const ROW_MASK = ROW_FIELDS.map((f) => `mask.fieldPaths=${f}`).join('&');
 export async function leaderboard(board, n = 10) {
   const uid = knownUid();
   const [list, own] = await Promise.all([
-    rest(`leaderboards/${board.id}:runQuery`, {
+    rest(`leaderboards/${boardKey(board.id)}:runQuery`, {
       structuredQuery: {
         from: [{ collectionId: 'runs' }],
         orderBy: [{ field: { fieldPath: 'mark' }, direction: board.lowerIsBetter ? 'ASCENDING' : 'DESCENDING' }],
@@ -406,7 +407,7 @@ export async function leaderboard(board, n = 10) {
         select: { fields: ROW_FIELDS.map((fieldPath) => ({ fieldPath })) },
       },
     }),
-    uid ? rest(`leaderboards/${board.id}/runs/${uid}?${ROW_MASK}`) : null,
+    uid ? rest(`leaderboards/${boardKey(board.id)}/runs/${uid}?${ROW_MASK}`) : null,
   ]);
   const top = (list ?? []).filter((r) => r.document).map((r, i) => ({ uid: docId(r.document), ...fields(r.document.fields), me: docId(r.document) === uid, rank: i + 1 }));
   let mine = top.find((r) => r.me) ?? null;
@@ -427,11 +428,11 @@ export async function myEntries(boardIds) {
   const uid = knownUid();
   if (!uid) return null;
   const base = REST.slice(REST.indexOf('projects/'));
-  const res = await rest(':batchGet', { documents: boardIds.map((id) => `${base}/leaderboards/${id}/runs/${uid}`) });
+  const res = await rest(':batchGet', { documents: boardIds.map((id) => `${base}/leaderboards/${boardKey(id)}/runs/${uid}`) });
   const out = new Map(boardIds.map((id) => [id, null]));
   for (const r of res ?? []) {
     if (!r.found) continue;
-    const id = r.found.name.split('/').at(-3);
+    const id = boardOf(r.found.name.split('/').at(-3));
     out.set(id, { uid, ...fields(r.found.fields) });
   }
   return out;
@@ -464,7 +465,7 @@ export async function playerLevels(uids) {
  * Race: a run is most of a row's weight, and the board leaves them behind.
  */
 export async function fetchGhost(board, row) {
-  const doc = await rest(`${board.ghosts ? 'leaderboards' : 'ghosts'}/${board.id}/runs/${row.uid}`);
+  const doc = await rest(`${board.ghosts ? 'leaderboards' : 'ghosts'}/${boardKey(board.id)}/runs/${row.uid}`);
   const d = doc?.fields ? fields(doc.fields) : null;
   if (!d || d.mark !== row.mark) return null;
   const ghost = board.ghosts ? d.ghost : fromWire(d.ghost);

@@ -54,9 +54,9 @@ export const BALANCE = {
     standardPoints: 2,
     // Qualifying standards: about what wins a race at that campaign's level (tools/simulate.mjs).
     standards: {
-      scholarship: { sprint100: 11.1, hurdles110: 14.7, longjump: 6.4, polevault: 3.0, javelin: 71 },
-      nil: { sprint100: 10.25, hurdles110: 13.65, longjump: 7.65, polevault: 4.0, javelin: 81.5 },
-      pro: { sprint100: 9.4, hurdles110: 12.0, longjump: 9.25, polevault: 5.5, javelin: 94 },
+      scholarship: { sprint100: 10.55, hurdles110: 14.7, longjump: 7.0, polevault: 3.6, javelin: 79 },
+      nil: { sprint100: 10.0, hurdles110: 13.65, longjump: 8.35, polevault: 4.6, javelin: 90 },
+      pro: { sprint100: 9.45, hurdles110: 12.0, longjump: 9.5, polevault: 5.35, javelin: 97 },
     },
     clauseRaces: 3, // the clause: race this many times a week (any race but Training)
     probationCut: 0.2, // pay on probation: 20% less

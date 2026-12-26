@@ -1,3 +1,4 @@
+import { boardKey } from '../events/boardKeys.js';
 import { rest, fields } from './firebase.js';
 
 /**
@@ -46,15 +47,15 @@ const beats = (ev, a, b) => (ev.lowerIsBetter ? a < b : a > b);
 /** The event's world record, or null if there isn't one (yet). */
 export function worldRecord(ev) {
   if (!ev.online) return ev.record ?? null;
-  return records[ev.id] ?? null;
+  return records[boardKey(ev.id)] ?? null;
 }
 
 /** True if `mark` would be a new world record: it beats the record, or the board is empty. */
 export function isWorldRecord(ev, mark) {
   if (mark == null || !Number.isFinite(mark)) return false;
   if (!ev.online) return ev.record != null && beats(ev, mark, ev.record);
-  if (!(ev.id in records)) return false; // never read: can't tell
-  const wr = records[ev.id];
+  if (!(boardKey(ev.id) in records)) return false; // never read: can't tell
+  const wr = records[boardKey(ev.id)];
   return wr == null || beats(ev, mark, wr);
 }
 
@@ -62,21 +63,21 @@ export function isWorldRecord(ev, mark) {
 export function setWorldRecord(board, mark) {
   if (board.points) return; // point totals: no world record
   const value = mark == null || !Number.isFinite(mark) ? null : mark;
-  if (records[board.id] === value && board.id in records) return;
-  records[board.id] = value;
+  if (records[boardKey(board.id)] === value && boardKey(board.id) in records) return;
+  records[boardKey(board.id)] = value;
   save();
 }
 
 /** A mark that just went on the board at #1. */
 export function noteTopMark(board, mark) {
   if (board.points || mark == null) return;
-  const wr = records[board.id];
+  const wr = records[boardKey(board.id)];
   if (wr == null || beats(board, mark, wr)) setWorldRecord(board, mark);
 }
 
 /** One board's top mark, from Firestore (null if it has none). */
 async function topMark(board) {
-  const res = await rest(`leaderboards/${board.id}:runQuery`, {
+  const res = await rest(`leaderboards/${boardKey(board.id)}:runQuery`, {
     structuredQuery: {
       from: [{ collectionId: 'runs' }],
       orderBy: [{ field: { fieldPath: 'mark' }, direction: board.lowerIsBetter ? 'ASCENDING' : 'DESCENDING' }],
@@ -101,7 +102,7 @@ export async function syncWorldRecords(events) {
   let changed = false;
   tops.forEach((t, i) => {
     if (t.status !== 'fulfilled') return;
-    const id = boards[i].id;
+    const id = boardKey(boards[i].id);
     if (id in records && records[id] === t.value) return;
     setWorldRecord(boards[i], t.value);
     changed = true;

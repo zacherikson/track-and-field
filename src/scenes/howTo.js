@@ -23,7 +23,7 @@ export const HOW_TO = {
     ],
     steps: [
       { icon: 'tap', text: 'Tap the side the green target is on. It jumps around at random.' },
-      { icon: 'wrong', text: 'Tap the wrong side and you stumble.' },
+      { icon: 'wrong', text: 'Tap the wrong side and you slow down for a few taps. Mash too fast and you slow right down until you pause.' },
       { badge: 'L L R', text: 'It’s never on one side three times running: after two, get ready for the other side.' },
       { icon: 'both', text: 'Near the line the pads turn orange: press both to lean. Too early and you slow before the line.' },
     ],

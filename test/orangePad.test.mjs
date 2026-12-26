@@ -425,16 +425,16 @@ test('#21 the orange pads are drawn exactly while (now - shown) % 0.6 < 0.3, in 
 
 // ---------------------------------------------------------------- strides untouched
 
-test('#22 strides: the same taps give the same hits, misses and race time as master (100m, long jump run-up)', async () => {
-  // Golden values: the same scripted runs (test/helpers/strideRuns.mjs) on master a66b9e0.
+test('#22 strides: the same taps give the same hits, misses and race time as before (100m, long jump run-up)', async () => {
+  // Golden values: the same scripted runs (test/helpers/strideRuns.mjs) as of 1.24.0 (the original's running).
   const H = 'hit';
   const M = 'miss';
-  const seq100 = [...Array(8).fill(H), M, ...Array(8).fill(H), M, ...Array(8).fill(H), M, ...Array(4).fill(H)];
-  const golden100 = { 'ghost-100': 9.522639571058974, c: 9.515231542404221 };
+  const seq100 = [...Array(8).fill(H), M, ...Array(8).fill(H), M, ...Array(8).fill(H), M, ...Array(5).fill(H)];
+  const golden100 = { 'ghost-100': 9.462106624137625, c: 9.454698595482872 };
   for (const [seed, mark] of Object.entries(golden100)) {
     const r = await run100(seed);
     assert.deepEqual(r.results, seq100, seed);
-    assert.equal(r.hits, 28);
+    assert.equal(r.hits, 29);
     assert.equal(r.misses, 3);
     near(r.mark, mark, 1e-9, `${seed} race time`);
   }
@@ -446,8 +446,8 @@ test('#22 strides: the same taps give the same hits, misses and race time as mas
   } finally {
     Object.assign(CONFIG.longJump, { glide, runway });
   }
-  assert.deepEqual(lj.results, [...Array(8).fill(H), M, ...Array(4).fill(H)]);
-  near(lj.v, 11.391891948276308, 1e-9, 'long jump speed into the zone');
+  assert.deepEqual(lj.results, [...Array(8).fill(H), M, ...Array(5).fill(H)]);
+  near(lj.v, 11.466666082000167, 1e-9, 'long jump speed into the zone');
 });
 
 test('a held lean is recorded in the ghost and replays to the same time', async () => {

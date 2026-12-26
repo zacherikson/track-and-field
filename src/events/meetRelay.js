@@ -106,7 +106,7 @@ export class MeetRelay extends Relay4x100 {
     const team = { lane, isPlayer, name: squad.name, squad: squad.key, uids, mark: null, status: 'ok', idlePhase: rand(0, Math.PI * 2), exchanges: [] };
     team.legs = uids.map((uid, k) => {
       const who = uid === this.uid ? chosenPlayer(this.ev.id) : theirAthlete(this.memberPlayer(uid), this.ev.id);
-      const runner = new Runner(this.runnerParams, undefined, k === 0 ? cfg.startX : exchangeSpot(cfg, k - 1).wait);
+      const runner = new Runner(undefined, undefined, k === 0 ? cfg.startX : exchangeSpot(cfg, k - 1).wait);
       const colors = { ...who.colors, shirt: squad.color, shorts: '#1b2a41' };
       const name = this.memberName(uid) ?? who.name;
       return { who: { ...who, name }, uid, colors, runner, ai: null, view: { lane, runner, colors, legIndex: k, team, idlePhase: rand(0, Math.PI * 2), mark: null } };

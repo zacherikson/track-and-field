@@ -33,37 +33,28 @@ export const CONFIG = {
   },
 
   /**
-   * RUNNER PHYSICS (shared by every running event, player and AI alike).
+   * RUNNER PHYSICS (athletes/runner.js has the whole story): the original's
+   * running model, shared by the 100m, the relay and the field events' run-ups,
+   * player and AI alike. The hurdles have their own pace (hurdles110.runner).
    *
-   *   correct inputs ("strides") -> cadence (strides/s, smoothed) -> target speed -> speed
-   *
-   * - Cadence is 1 / (smoothed interval between strides). If you stop, the time
-   *   since your last stride (divided by idleGrace) counts as the interval, so
-   *   the target speed falls away smoothly instead of instantly.
-   * - Target speed = topSpeed * (cadence / cadenceForTopSpeed) ^ speedCurve.
-   * - Actual speed chases the target: up at a limited acceleration that fades as
-   *   you get faster (a real sprinter's drive phase), down at coastDecel.
-   * In the 100m a stride is a tap on the lit target. Reading random targets caps
-   * humans at roughly 3-6 strides/s, so the numbers below are tuned for that.
+   * Your speed comes straight from the gaps between your last `gaps` strides:
+   *   speed = baseSpeed + gain x (gaps x maxGap - the total of your gaps)
+   * Steady tapping: 3 a second 11.1 m/s, 4 a second 11.8, 6 a second 12.5.
+   * Every number is the original's, measured from it.
    */
   runner: {
-    cadenceForTopSpeed: 5.2, // strides/s needed for top speed
-    speedCurve: 0.6, // <1 = forgiving, 1 = linear, >1 = rewards only elite play
-    topSpeed: 13.4, // m/s at full cadence
-    // The start: your first tap launches you out of the blocks at minSpeed, with
-    // your pace assumed to be startPace. Your real taps then pull the pace toward
-    // your actual rhythm, so a good tapper keeps accelerating and a slow one eases
-    // back, but never below minSpeed. Start fast, slow down if you can't keep up.
-    minSpeed: 7.0, // m/s: your speed on the first tap, and the slowest you run after it (stumbles can dip below it briefly)
-    startPace: 4.5, // strides/s your pace is assumed to be on the first stride
-    accelMax: 10.0, // m/s^2 from standstill
-    accelFalloff: 0.72, // accel shrinks by this fraction as speed approaches topSpeed
-    coastDecel: 4.5, // m/s^2 lost when your cadence is below what your speed needs
+    gaps: 10, // strides remembered
+    maxGap: 0.6875, // s: the most one gap counts for
+    baseSpeed: 7.8125, // m/s with every gap full: the slowest you run
+    gain: 0.892857, // m/s for every second under full
+    // Mashing: more than `mashLimit` taps (net of slower ones) closer together than mashGap, and every
+    // gap counts as full until you've paused mashPause s (longer the further over the limit).
+    mashGap: 0.14, // s
+    mashLimit: 6,
+    mashMax: 12,
+    mashPause: 0.125, // s
+    topSpeed: 12.6, // m/s: about the fastest anyone keeps up (for the speed dial, not a limit)
     finishDecel: 3.5, // m/s^2 braking after crossing the line
-    cadenceSmoothing: 0.1, // 0..1 weight of the newest stride interval (higher = twitchier)
-    idleGrace: 1.2, // a gap must exceed this x your usual interval before it slows you
-    maxIntervalForAvg: 0.6, // s; long pauses count as this, so you recover quickly
-    minStrideInterval: 0, // s; inputs closer than this to the last stride are ignored (two-thumb chords)
     // Animation only: meters per full leg cycle (two steps) grows with speed, like
     // real sprinters (about 2 m jogging, about 5.2 m at full speed). So legs turn
     // over faster AND reach further as you speed up.
@@ -72,26 +63,21 @@ export const CONFIG = {
   },
 
   /**
-   * FINISH LEAN (shared by lane races). Near the line the stride targets turn
-   * into two orange lean pads (press both). Strides stop counting there: you carry your
-   * speed. Press both thumbs together to lean: the torso pitches forward while
-   * the legs keep running. Best timing puts your chest at full stretch right on
-   * the line. Too early and you're upright again and slowing when you get there.
+   * FINISH LEAN (shared by lane races), the original's dive. Near the line the
+   * stride targets turn into two orange lean pads. Strides stop counting there
+   * and your speed holds. Press both to lean: your chest gains `boost` m/s for
+   * `boostDistance` m, then loses as much. So lean boostDistance from the line,
+   * whatever your speed: earlier and you're slowing when you get there.
    */
   dip: {
     promptDistance: 20, // m before the line where strides stop and the orange lean pads show
     chordWindow: 0.06, // s; left + right presses this close together count as both thumbs (a snap tap); held down they count however far apart
     armDelay: 0.3, // s after entering the zone before a lean can trigger (stray stride taps); thumbs held down from before then lean right at armDelay
     blink: { period: 0.6, on: 0.3 }, // s: the orange lean pads blink, as in the original (looks only: presses count lit or not)
-    reach: 1.0, // m the chest gets ahead of the hips at full lean
+    boost: 1.904, // m/s the chest gains, then loses (the original's)
+    boostDistance: 6.25, // m it gains it over (the original's)
+    reach: 0.8, // m ahead of the hips at which the torso is drawn fully pitched forward (about what the boost comes to)
     torsoLead: 0.15, // m the chest is ahead of the hips running upright (timing uses the torso, like real track)
-    riseTime: 0.32, // s to reach full lean (smooth, committed dip)
-    holdTime: 0.16, // s held at full lean
-    recoverTime: 0.22, // s to straighten back up
-    leanDecel: 1.0, // m/s^2 lost while leaning
-    postLeanDecel: 4.5, // m/s^2 lost once you straighten up before the line (leaned too early)
-    minLeanSpeed: 4, // m/s; an early lean slows you to no less than this
-    carryDecel: 0.4, // m/s^2 lost while carrying speed through the lean zone
     minCarrySpeed: 5, // m/s; slower than this and you just keep running (no coasting to a halt)
   },
 
@@ -121,7 +107,7 @@ export const CONFIG = {
       maxSameSide: 2,
       switchChance: 0.5, // chance of switching sides when not forced
       missLockout: 0, // s; a wrong-side tap freezes your input this long (0 = none, like the original)
-      missSpeedLoss: 2.1, // m/s lost on a wrong-side tap
+      missGap: 1.5625, // s a wrong-side tap puts back into your gaps: about 1.5 m/s at once, most of it won back in 4 strides, the rest by the 10th (the original's)
     },
     pads: {
       radius: 56, // target size (visual only; the hit zone is the whole screen half)
@@ -143,12 +129,12 @@ export const CONFIG = {
     // The 100m's rivals (over CONFIG.ai): as slow to react to the gun as players
     // are (the GO has to show on the phone first: the board's recorded runs take
     // 0.25–0.32 s), and a few strides finding their rhythm, as players do (the
-    // first gaps about 20% longer). Their cadence makes up for it, so finish
-    // times stay where they were (tools/simulate.mjs).
+    // first gaps about 20% longer). Set so each level is as hard for the same player
+    // as it was before the original's running (tools/simulate.mjs).
     ai: {
-      highschool: { reaction: [0.33, 0.52], startSlow: 0.2, startStrides: 3, cadence: [1.85, 2.79] },
-      collegiate: { reaction: [0.3, 0.45], startSlow: 0.2, startStrides: 3, cadence: [2.42, 3.26] },
-      pro: { reaction: [0.26, 0.36], startSlow: 0.2, startStrides: 3, cadence: [3.2, 3.6] },
+      highschool: { reaction: [0.33, 0.52], startSlow: 0.2, startStrides: 3, cadence: [1.75, 2.65] },
+      collegiate: { reaction: [0.3, 0.45], startSlow: 0.2, startStrides: 3, cadence: [2.25, 2.95] },
+      pro: { reaction: [0.26, 0.36], startSlow: 0.2, startStrides: 3, cadence: [2.85, 3.3] },
     },
     driveDistance: 12, // m out of the blocks over which runners rise from a low, forward drive to upright
     finishHold: 2.4, // s after you cross before the results screen
@@ -168,12 +154,20 @@ export const CONFIG = {
     bannerY: 215, // READY / GET SET / GO! sit below the button row
     maxRaceTime: 30,
     runner: {
+      // The hurdles' own pace (athletes/hurdler.js), until they follow the original's too.
       // Pace = your taps within a set (reaction to the new set, then the two
       // taps after it), smoothed across sets.
       cadenceForTopSpeed: 4.6, // taps/s for full speed
       speedCurve: 0.5,
       topSpeed: 10.2, // m/s
       cadenceSmoothing: 0.35, // each set counts: a quick set speeds you up right away
+      minSpeed: 7.0, // m/s: your speed on the first tap, and the slowest you run after it (stumbles can dip below it briefly)
+      startPace: 4.5, // taps/s your pace is assumed to be on the first tap
+      accelMax: 10.0, // m/s^2 from standstill
+      accelFalloff: 0.72, // accel shrinks by this fraction as speed approaches topSpeed
+      coastDecel: 4.5, // m/s^2 lost when your pace is below what your speed needs
+      idleGrace: 1.2, // a gap must exceed this x your usual interval before it slows you
+      maxIntervalForAvg: 0.6, // s; long pauses count as this, so you recover quickly
     },
     hurdles: {
       count: 7, // the original has 7 (one every ~1.4 s), not the real 10
@@ -570,7 +564,7 @@ export const CONFIG = {
    */
   economy: BALANCE,
 
-  // A rival's wrong-side tap costs what yours does: sprint100.targets' missSpeedLoss and
+  // A rival's wrong-side tap costs what yours does: sprint100.targets' missGap and
   // missLockout (athletes/ai.js). An event with rules of its own says so (hurdles110.js).
   ai: {
     // High School: a step below Collegiate in every event (each event's own
@@ -584,7 +578,7 @@ export const CONFIG = {
       dipError: [-1.7, 3.5],
     },
     collegiate: {
-      cadence: [2.3, 3.1], // strides/s range across the field (median time about 10.8s)
+      cadence: [2.3, 3.1], // strides/s range across the field
       reaction: [0.2, 0.35], // s from GO to first stride
       jitter: 0.3, // +/- fraction of randomness on each stride interval (reaction variance)
       fatigue: 0.05, // cadence lost by the finish (fades in over the last 40%)
@@ -592,7 +586,7 @@ export const CONFIG = {
       dipError: [-1.2, 2.5], // m; AI leans at the ideal spot plus this (negative = late)
     },
     pro: {
-      cadence: [3.0, 3.68], // median time about 9.75s
+      cadence: [3.0, 3.68],
       reaction: [0.16, 0.24],
       jitter: 0.22,
       fatigue: 0.03,

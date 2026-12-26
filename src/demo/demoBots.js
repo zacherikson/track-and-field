@@ -56,14 +56,13 @@ function both(pad, a, b, t, hold = 0.12, gap = 0.01) {
   }
 }
 
-/** A lane race's finish lean: both pads, timed to reach full stretch at the line. */
+/** A lane race's finish lean: both pads, timed so its boost lasts to the line. */
 function leaner(line) {
   let leaned = false;
   return (scene, t, pad, a, b) => {
     const r = scene.player.runner;
     if (leaned || r.mode !== 'carry' || t < scene.carryT + CONFIG.dip.armDelay + 0.02) return;
-    const toGo = line - r.x;
-    if (toGo > r.v * (CONFIG.dip.riseTime + 0.03) + CONFIG.dip.torsoLead) return;
+    if (line - r.x > r.idealDipDistance() + 0.03 * r.v) return;
     both(pad, a, b, t);
     leaned = true;
   };

@@ -2,6 +2,7 @@ import { isSignedIn, knownUid } from './firebase.js';
 import { serverHttp, token } from './net.js';
 import { rememberWallet } from './wallet.js';
 import { onProgressSynced } from './progress.js';
+import { boardKey } from '../events/boardKeys.js';
 import { STANDARD_EVENTS } from '../economy/contracts.js';
 
 /**
@@ -51,7 +52,7 @@ let opening = null;
 // beaten, best marks): once a change to those has gone up, ask again.
 let lastSeen = null;
 onProgressSynced((p) => {
-  const seen = JSON.stringify([Object.values(p?.beaten ?? {}).map((b) => !!b?.tournament), STANDARD_EVENTS.map((id) => p?.top?.[id]?.[0]?.mark ?? null)]);
+  const seen = JSON.stringify([Object.values(p?.beaten ?? {}).map((b) => !!b?.tournament), STANDARD_EVENTS.map((id) => p?.top?.[boardKey(id)]?.[0]?.mark ?? null)]);
   if (lastSeen !== null && seen !== lastSeen) openContract({ force: true }).catch(() => {});
   lastSeen = seen;
 });

@@ -1,10 +1,24 @@
 import { CONFIG } from '../config.js';
 
 /**
- * Runner physics shared by every running event (100m, hurdles, run-ups).
- * Player and AI both drive a Runner only through `stride(t)` (one correct input
- * = one stride) and `stumble()`, so the physics is identical for everyone. Each
- * event decides what counts as a correct input (random L/R targets, 1-2-3...).
+ * Runner physics shared by the running events (100m, relay, the field events'
+ * run-ups; the hurdles have their own pace, hurdler.js). Player and AI both
+ * drive a Runner only through `stride(t)` (one correct input = one stride) and
+ * `stumble()`, so the physics is identical for everyone (but the mashing rule).
+ *
+ * It works the way the original's does (our own code, from how it behaves).
+ * Your speed comes straight from the gaps between your last few strides, with
+ * no inertia: the runner remembers the last `gaps` of them, each counting
+ * `maxGap` s at most, and every second under the slowest possible total is
+ * worth `gain` m/s over `baseSpeed`.
+ * - At the gun they're all full, so the first stride jumps you to about 8 m/s
+ *   and the next ten build your speed as the full ones drop out.
+ * - The gap you're in keeps growing, so hesitate and you slow smoothly.
+ * - A wrong tap puts `missGap` s back into your oldest gaps: you lose speed at
+ *   once and get it back as those drop out: most of it in four strides, the rest by the tenth.
+ * - Mashing: taps closer together than `mashGap` count up, slower ones count
+ *   down. At `mashLimit` every gap is full until you pause.
+ *
  * Pure logic: no DOM, so tools/simulate.mjs can run it in Node.
  */
 export class Runner {
@@ -13,6 +27,7 @@ export class Runner {
     this.p = params;
     this.dip = dip;
     this.startX = startX;
+    this.mashable = true; // false: the mashing rule doesn't apply (computer runners, as in the original)
     this.onEvent = null; // optional (kind, t, value) listener: records the run for a ghost (see online/ghost.js)
     this.reset();
   }
@@ -23,31 +38,33 @@ export class Runner {
     this.v = 0; // m/s
     this.phase = 0; // stride animation phase (radians)
     this.started = false;
-    this.lastTapT = 0;
-    this.avgInterval = null; // smoothed seconds between valid taps
     this.taps = 0;
-    this.lastStumbleT = -Infinity;
-    this.cruise = false; // true: keep the current pace without tapping (see cadence())
-    this.stumbleFrom = this.stumbleUntil = -Infinity;
-    this.stumbleDecel = 0;
+    this.resetPace();
     this.finished = false; // true after crossing the line: brake, ignore taps
     // Finish-lean state. 'run' -> 'carry' (in the lean zone: strides stop counting,
-    // momentum carries you) -> 'lean' (torso pitched forward at the line).
+    // your speed holds) -> 'lean' (the dive for the line).
     this.mode = 'run';
-    this.leanT = 0;
-    this.reach = 0; // meters the chest is ahead of the hips (the chest is what crosses the line)
-    this.prevFront = this.front;
+    this.reach = 0; // meters the chest is ahead of where it is running upright
+    this.leanFrom = null; // where the chest was when the lean began
+    this.spent = false; // the lean's boost used up and lost again: running slower
     this.dipUsed = false;
+    this.prevFront = this.front;
+  }
+
+  resetPace() {
+    this.gaps = new Array(this.p.gaps ?? 0).fill(this.p.maxGap); // s, newest first
+    this.clock = 0; // the time the gaps are counted up to
+    this.lastPressT = -Infinity; // any press, right or wrong
+    this.mashCount = 0;
+    this.mashing = false;
   }
 
   /**
    * Leading edge of the torso. Finish times are taken when this crosses the line,
-   * as in real track: the torso counts, not the head, arms, legs or feet. Running
-   * upright the chest is torsoLead ahead of the hips; a lean pushes it out to
-   * `reach`.
+   * as in real track: the torso counts, not the head, arms, legs or feet.
    */
   get front() {
-    return this.x + Math.max(this.dip.torsoLead, this.reach);
+    return this.x + this.dip.torsoLead + this.reach;
   }
 
   /** Glide (the field events' run-up, just before their zone): strides do nothing, your speed holds. */
@@ -62,9 +79,9 @@ export class Runner {
     if (this.mode === 'run' && !this.dipUsed && !this.finished && this.v >= this.dip.minCarrySpeed) this.mode = 'carry';
   }
 
-  /** Distance from the line at which a lean puts the chest at full stretch right on it. */
+  /** Distance from the line at which a lean is best: its whole boost, and none of what follows. */
   idealDipDistance() {
-    return this.v * this.dip.riseTime + this.dip.reach;
+    return this.dip.boostDistance + this.dip.torsoLead; // the boost is measured at the chest
   }
 
   /** Lean for the line. Returns false if a lean isn't possible now. */
@@ -72,138 +89,172 @@ export class Runner {
     if (this.dipUsed || this.finished || !this.started) return false;
     this.mode = 'lean';
     this.dipUsed = true;
-    this.leanT = 0;
+    this.leanFrom = this.front;
     this.onEvent?.('lean', null);
     return true;
   }
 
   /** How far into the lean the body is, 0 (upright) .. 1 (full lean). */
   get leanAmount() {
-    return this.mode === 'lean' ? this.reach / this.dip.reach : 0;
+    return this.mode === 'lean' ? Math.min(1, this.reach / this.dip.reach) : 0;
   }
 
-  /** The gun: start the clock for tap intervals. */
+  /** The gun: start the clock for the gaps. */
   go(t) {
     this.started = true;
-    this.lastTapT = t;
+    this.clock = t;
+  }
+
+  // ------------------------------------------------------------------- pace
+
+  /** Time passes: the newest gap grows; once it's full, the oldest one that isn't starts to. */
+  grow(s) {
+    const g = this.gaps;
+    const max = this.p.maxGap;
+    for (let i = 0; s > 1e-12 && i < g.length; ) {
+      const add = Math.min(s, max - g[0]);
+      g[0] += add;
+      s -= add;
+      if (s > 1e-12) {
+        g.unshift(g.pop());
+        i++;
+      }
+    }
+  }
+
+  countTo(t) {
+    if (t <= this.clock) return;
+    this.grow(t - this.clock);
+    this.clock = t;
+  }
+
+  /** The speed (m/s) your gaps are worth. */
+  paceSpeed() {
+    const sum = this.gaps.reduce((a, b) => a + b, 0);
+    return this.p.baseSpeed + this.p.gain * Math.max(0, this.gaps.length * this.p.maxGap - sum);
+  }
+
+  /** Fills the gaps so they're worth speed v (a relay runner taking over at it). */
+  setPace(v, t) {
+    const n = this.p.gaps;
+    const each = Math.max(0, this.p.maxGap - Math.max(0, v - this.p.baseSpeed) / (this.p.gain * n));
+    this.gaps = new Array(n).fill(each);
+    this.clock = t;
+    this.lastPressT = t;
+  }
+
+  /** Any press at t, right or wrong, counts toward (or away from) mashing. */
+  pressed(t) {
+    const p = this.p;
+    if (!this.mashable) return;
+    if (t - this.lastPressT < p.mashGap) this.mashCount = Math.min(p.mashMax, this.mashCount + 1);
+    else this.mashCount--;
+    this.mashing = this.mashCount >= p.mashLimit;
+    this.lastPressT = t;
   }
 
   /**
-   * Register one stride (a correct input). Returns 'ok', 'fast' (too soon after
-   * the previous stride: ignored) or 'idle' (not running right now).
+   * Register one stride (a correct input). Returns 'ok' or 'idle' (not running
+   * right now). `t` can be a little before the step it lands in (a phone
+   * delivers taps late): the gap ends when you tapped.
    */
   stride(t) {
     if (!this.started || this.finished || this.mode !== 'run') return 'idle';
-    const interval = t - this.lastTapT;
-    const first = this.taps === 0;
-    if (!first && interval < this.p.minStrideInterval) return 'fast';
-    if (first) {
-      // Explode out of the blocks: start at minSpeed with your pace assumed to
-      // be startPace. From here your real taps pull the pace toward your actual
-      // rhythm, so you start fast and only slow down if you can't keep it up.
-      this.v = Math.max(this.v, this.p.minSpeed);
-      this.avgInterval = 1 / this.p.startPace;
-    } else {
-      const iv = Math.min(interval, this.p.maxIntervalForAvg);
-      this.avgInterval += this.p.cadenceSmoothing * (iv - this.avgInterval);
-    }
-    this.lastTapT = t;
+    this.countTo(t);
+    this.pressed(t);
+    const late = Math.min(this.clock - t, this.gaps[0]);
+    this.gaps[0] -= late;
+    this.gaps.pop();
+    this.gaps.unshift(late);
     this.taps++;
     this.onEvent?.('stride', t);
     return 'ok';
   }
 
-  /**
-   * Stumble (hurdles trip): from time `from`, for `dur` s, you lose speed at
-   * `decel` m/s^2 and can't accelerate; then you build back up as normal.
-   */
-  stumbleFor(from, dur, decel) {
-    this.stumbleFrom = from;
-    this.stumbleUntil = from + dur;
-    this.stumbleDecel = decel;
-  }
-
-  /** Measure the next stride's interval from time t (e.g. when new buttons appear), not from the last stride. */
-  restartInterval(t) {
-    this.lastTapT = t;
-  }
-
-  /** A wrong input at time t: lose some speed on the spot. */
-  stumble(speedLoss, t = null) {
-    if (this.mode === 'run' && !this.finished) this.v = Math.max(0, this.v - speedLoss);
-    if (t != null) this.lastStumbleT = t; // the hurdles check this: a broken rhythm clips the next hurdle
-    this.onEvent?.('stumble', t, speedLoss);
-  }
-
-  /** Current effective cadence (taps/s). Decays on its own if you stop tapping. */
-  cadence(t) {
-    if (this.avgInterval == null) return 0;
-    if (this.cruise) return 1 / this.avgInterval; // holding the pace you set (hurdles, between button sets)
-    // A gap only starts to cost you once it's clearly longer than your usual
-    // rhythm (idleGrace x), so an ordinary hesitation doesn't wobble your speed.
-    return 1 / Math.max(this.avgInterval, (t - this.lastTapT) / this.p.idleGrace);
-  }
-
-  targetSpeed(cadence) {
-    const k = Math.min(1, cadence / this.p.cadenceForTopSpeed);
-    return this.p.topSpeed * Math.pow(k, this.p.speedCurve);
-  }
-
-  update(dt, t) {
-    const p = this.p;
-    this.prevX = this.x;
-    this.prevFront = this.front;
-    if (this.mode === 'lean') {
-      this.updateLean(dt);
-    } else if (this.finished) {
-      this.v = Math.max(0, this.v - p.finishDecel * dt);
-    } else if (this.mode === 'carry') {
-      this.v = Math.max(0, this.v - this.dip.carryDecel * dt);
-      if (this.v < this.dip.minCarrySpeed) this.mode = 'run';
-    } else if (this.mode === 'hold') {
-      // Gliding: the same speed all the way.
-    } else if (this.started && t >= this.stumbleFrom && t < this.stumbleUntil) {
-      this.v = Math.max(0, this.v - this.stumbleDecel * dt); // stumbling: braking hard, no acceleration
-    } else if (this.started) {
-      // Off the blocks, your pace never asks for less than minSpeed, however slowly you tap.
-      const target = Math.max(this.targetSpeed(this.cadence(t)), this.taps > 0 ? p.minSpeed : 0);
-      if (this.v < target) {
-        const a = p.accelMax * Math.max(0.1, 1 - (p.accelFalloff * this.v) / p.topSpeed);
-        this.v = Math.min(target, this.v + a * dt);
-      } else {
-        this.v = Math.max(target, this.v - p.coastDecel * dt);
+  /** A wrong input at time t: `gap` s goes back into your oldest gaps. */
+  stumble(missGap, t = this.clock) {
+    let gap = missGap;
+    if (this.started && this.mode === 'run' && !this.finished) {
+      this.countTo(t);
+      this.pressed(t);
+      for (let i = this.gaps.length - 1; i >= 0 && gap > 0; i--) {
+        const add = Math.min(gap, this.p.maxGap - this.gaps[i]);
+        this.gaps[i] += add;
+        gap -= add;
       }
     }
-    this.x += this.v * dt;
-    this.phase += ((this.v * dt) / (p.strideBase + p.stridePerMps * this.v)) * Math.PI * 2;
+    this.onEvent?.('stumble', t, missGap);
+  }
+
+  /** The steady tapping rate (taps/s) your speed is worth. */
+  cadence() {
+    const sum = this.gaps.reduce((a, b) => a + b, 0);
+    return this.taps ? (this.gaps.length - 0.5) / Math.max(0.1, sum) : 0;
+  }
+
+  /** The speed for this step, from the gaps. */
+  runStep(dt, t) {
+    this.countTo(t);
+    const p = this.p;
+    if (this.mashing) {
+      // Paused long enough (longer the harder you mashed) and it's forgiven.
+      if (t - this.lastPressT > (this.mashCount - p.mashLimit + 1) * p.mashPause) {
+        this.mashCount = 0;
+        this.mashing = false;
+      } else this.gaps.fill(this.p.maxGap);
+    }
+    if (this.taps > 0) this.v = this.paceSpeed(); // you stand at the line until your first stride
+  }
+
+  // ------------------------------------------------------------------ moving
+
+  update(dt, t) {
+    this.prevX = this.x;
+    this.prevFront = this.front;
+    if (this.mode === 'lean') this.updateLean(dt);
+    else {
+      if (this.finished) this.v = Math.max(0, this.v - this.p.finishDecel * dt);
+      else if (this.mode === 'run' && this.started) this.runStep(dt, t);
+      // 'carry' and 'hold': the same speed all the way.
+      this.x += this.v * dt;
+    }
+    this.phase += ((this.v * dt) / (this.p.strideBase + this.p.stridePerMps * this.v)) * Math.PI * 2;
   }
 
   /**
-   * The finish lean (from footage of the original): the legs keep running while
-   * the torso pitches forward, pushing the chest up to `reach` meters ahead
-   * (smoothstep over riseTime). The lean is held for holdTime, then the runner
-   * straightens up over recoverTime. Once the lean starts to come back up, the
-   * runner slows at postLeanDecel. Lean at the right moment and your chest is
-   * at full stretch on the line. Lean too early and you're upright and slowing
-   * by the time you get there, and a rival who timed it well can pass you.
+   * The finish lean, the original's dive: your chest gains `boost` m/s on your
+   * speed for `boostDistance` m, then loses as much. So the best lean starts
+   * exactly boostDistance from the line; earlier and you're slowing when you
+   * get there, later and you waste some of it. Drawn as what it is: the torso
+   * pitches ahead of the legs as the chest gains, comes back up as it loses,
+   * and once upright the whole body is slower.
    */
   updateLean(dt) {
     const d = this.dip;
-    this.leanT += dt;
-    const t = this.leanT;
-    const smooth = (k) => k * k * (3 - 2 * k);
-    let k;
-    if (t < d.riseTime) k = smooth(t / d.riseTime);
-    else if (t < d.riseTime + d.holdTime) k = 1;
-    else k = 1 - smooth(Math.min(1, (t - d.riseTime - d.holdTime) / d.recoverTime));
-    this.reach = d.reach * k;
-    const recovering = t >= d.riseTime + d.holdTime;
     if (this.finished) {
       this.v = Math.max(0, this.v - this.p.finishDecel * dt);
-      if (t >= d.riseTime + d.holdTime + d.recoverTime) this.mode = 'run'; // lean over: normal braking
-    } else {
-      const decel = recovering ? d.postLeanDecel : d.leanDecel;
-      this.v = Math.max(Math.min(this.v, d.minLeanSpeed), this.v - decel * dt);
+      this.reach = Math.max(0, this.reach - d.boost * dt);
+      if (this.reach === 0) this.mode = 'run'; // lean over: normal braking
+      this.x += this.v * dt;
+      return;
+    }
+    if (this.spent) {
+      this.x += this.v * dt;
+      return;
+    }
+    // The step the boost runs out in is split there, so the lean doesn't depend on the step grid.
+    const left = d.boostDistance - (this.front - this.leanFrom);
+    const up = left > 0 ? Math.min(dt, left / (this.v + d.boost)) : 0;
+    this.x += this.v * dt;
+    this.reach += d.boost * up;
+    const loss = d.boost * (dt - up);
+    const back = Math.min(this.reach, loss);
+    this.reach -= back;
+    if (loss > back) {
+      // Upright again: from here the whole body is `boost` slower.
+      this.x -= loss - back;
+      this.v -= d.boost;
+      this.spent = true;
     }
   }
 

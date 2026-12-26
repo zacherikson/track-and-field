@@ -6,6 +6,40 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.24.0 — The original's running
+Everyone runs the way Playman Summer Games 3's athletes do (`src/athletes/
+runner.js`, our own code, built from measuring how the original behaves): the
+100m, the relay, and the run-ups of the long jump, pole vault and javelin.
+Race times match a tick-by-tick model of the original's to about 0.02 s.
+- **Speed is your last ten gaps, with no inertia.** It was a smoothed pace you
+  sped up and slowed down toward. Your first tap now jumps you to about 8.4 m/s
+  (was 7.0); 3 taps a second is worth 11.1 m/s, 4 is 11.8, 6 is 12.5. It topped
+  out at 13.4 m/s before; about 12.6 is the most anyone holds now without mashing.
+- **A wrong tap** costs about 1.5 m/s (was 2.1). Most of it comes back over the next
+  four taps, and the last 0.2 m/s by the tenth.
+- **Mashing is punished:** six taps (net of slower ones) under 0.14 s apart and
+  you drop to 7.8 m/s until you pause. Steady taps bank some tolerance, so a
+  short burst late in a race is let off, as in the original. It cost nothing before.
+- **The lean is the original's dive:** your chest gains 1.9 m/s for 6.25 m, then
+  loses as much. So the best lean is always 6.25 m from the line (it depended
+  on your speed: about 5 m). Speed holds through the lean zone and the field
+  events' zones (it faded 0.4 m/s²). The hurdles have this finish too.
+- **The hurdles' running is unchanged** (`src/athletes/hurdler.js`) until their
+  rules follow the original's.
+- **Times** (tools/simulate.mjs): a novice 10.57 → 10.20 s, casual 9.59 → 9.58,
+  good 8.82 → 9.12, expert 8.27 → 8.68. The field bunches up: a steady casual
+  player is closer to the best.
+- **Rivals:** the 100m's cadences come down so each level is about as hard as it
+  was: High School [1.85, 2.79] → [1.75, 2.65], Collegiate [2.42, 3.26] →
+  [2.25, 2.95], Pro [3.2, 3.6] → [2.85, 3.3].
+- **Points and contract standards** follow the new marks (`events/scoring.js`,
+  `economy/balance.js`). The relay's record target 33.8 → 34.3 s.
+- **The 100m starts a new board** (`events/boardKeys.js`): online, your saved
+  best, top five and ghost. Old runs can't be replayed under the new running
+  (`GHOST_VERSION` 2). The old marks are kept, unread. The other boards carry on.
+- **The server** refuses a 100m whose wrong taps cost less than the game's
+  (`server/src/marks.js`).
+
 ## 1.23.1 — The vault stays on screen
 Fixes for 1.23.0's pole vault (`src/events/poleVault.js`), found in a
 recording from a phone.

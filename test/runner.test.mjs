@@ -5,6 +5,9 @@ import { CONFIG } from '../src/config.js';
 import { Runner } from '../src/athletes/runner.js';
 import { boardKey, boardOf } from '../src/events/boardKeys.js';
 import { isReplayable } from '../src/online/ghost.js';
+import { merge } from '../src/online/progressRules.js';
+import { VaultSim } from '../src/events/vaultPhysics.js';
+import { vaultWorld } from '../src/events/poleVaultRules.js';
 
 const S = CONFIG.loop.fixedStep;
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a}, wanted ${b}`);
@@ -83,8 +86,34 @@ test("the 100m's board starts over under a new key; its old runs aren't replayed
   assert.equal(boardOf('sprint100v2'), 'sprint100');
   assert.equal(boardKey('javelin'), 'javelin');
   assert.equal(boardOf('javelin'), 'javelin');
+  assert.equal(boardKey('polevault'), 'polevaultv2');
   const old = { v: 1, mark: 9, off: 0, step: S, distance: 100, startX: 0, prompt: 20, runner: { ...CONFIG.runner }, dip: { ...CONFIG.dip }, ev: [] };
   assert.equal(isReplayable(old, CONFIG), false);
   assert.equal(isReplayable({ ...old, v: 2 }, CONFIG), true);
   assert.equal(isReplayable({ ...old, v: 2, runner: { ...CONFIG.runner, gaps: 1e9 } }, CONFIG), false);
+});
+
+test('a restarted field board still keeps its highest marks when progress is merged; the races their lowest', () => {
+  const p = (top) => ({ beaten: {}, top, lineup: {}, character: null, lineupAt: 0 });
+  const list = (...marks) => marks.map((mark, at) => ({ mark, at: at + 1, who: null, where: null }));
+  const a = p({ [boardKey('polevault')]: list(6.1), [boardKey('sprint100')]: list(9.1) });
+  const b = p({ [boardKey('polevault')]: list(6.8, 5), [boardKey('sprint100')]: list(8.9, 10) });
+  const { top } = merge(a, b);
+  assert.deepEqual(top[boardKey('polevault')].map((e) => e.mark), [6.8, 6.1, 5]);
+  assert.deepEqual(top[boardKey('sprint100')].map((e) => e.mark), [8.9, 9.1, 10]);
+});
+
+test("a clean vault at the original's speeds comes to the original's height", () => {
+  for (const [v, mark] of [[8, 3.26], [10, 5.08], [11.7, 6.55], [12.56, 7.25]]) {
+    const cfg = CONFIG.poleVault;
+    const start = { v, x0: -20, world: vaultWorld(cfg) };
+    const probe = new VaultSim(cfg.physics, start);
+    while (probe.phase === 'approach') probe.step();
+    const s = new VaultSim(cfg.physics, start);
+    s.runTo(probe.plantTick);
+    s.press();
+    s.runTo(probe.plantTick + 26);
+    s.release();
+    near(s.runOut().mark, mark, mark * 0.025, `${v} m/s`);
+  }
 });

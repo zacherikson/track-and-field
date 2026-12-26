@@ -99,10 +99,10 @@ test('every board: a mark shaped right and inside what\'s possible', () => {
   assert.equal(code(() => checkMark('tournament', 5200.5)), 'bad-mark', 'whole points');
   assert.equal(code(() => checkMark('longjump', '8.12')), 'bad-mark');
   assert.equal(code(() => checkMark('longjump', NaN)), 'bad-mark');
-  for (const [id, m] of [['longjump', 14], ['polevault', 8.5], ['javelin', 140], ['hurdles110', 9], ['tournament', 9000], ['longjump', 0], ['sprint100', 6.5]]) assert.equal(code(() => checkMark(id, m)), 'implausible', `${id} ${m}`);
+  for (const [id, m] of [['longjump', 14], ['polevault', 9.5], ['javelin', 140], ['hurdles110', 9], ['tournament', 9000], ['longjump', 0], ['sprint100', 6.5]]) assert.equal(code(() => checkMark(id, m)), 'implausible', `${id} ${m}`);
   for (const id of ['teamtournament', 'nope', '__proto__', null]) assert.equal(code(() => checkMark(id, 1)), 'bad-board', String(id));
   // The simulator's perfect player, and the boards' best marks so far, all pass.
-  for (const [id, m] of [['hurdles110', 11.25], ['longjump', 10.53], ['polevault', 6.5], ['javelin', 100.5], ['tournament', 6008]]) assert.equal(checkMark(id, m).mark, m);
+  for (const [id, m] of [['hurdles110', 11.25], ['longjump', 10.53], ['polevault', 7.4], ['javelin', 100.5], ['tournament', 6008]]) assert.equal(checkMark(id, m).mark, m);
 });
 
 test('a frame-by-frame recording: its event, its mark, frames as text', () => {

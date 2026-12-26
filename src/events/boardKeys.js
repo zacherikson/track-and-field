@@ -7,6 +7,7 @@
  */
 const KEYS = {
   sprint100: 'sprint100v2', // 1.24.0: the original's running model
+  polevault: 'polevaultv2', // 1.25.0: the original's heights
 };
 
 export const boardKey = (id) => (Object.hasOwn(KEYS, id) ? KEYS[id] : id);

@@ -524,10 +524,9 @@ export const CONFIG = {
       // back and up off the front of the mat, short of the bar. falling: m/s down that counts as
       // falling. restBelow: m; at rest under this height you've stopped.
       air: { matDrag: [250 / 256, 240 / 256], bounce: [2.9297, 5.8594], falling: 0.9766, restBelow: 0.9918 },
-      // The mark for a body height over the bar. The original shows 0.7665 of it; ours is lower
-      // because our runners are quicker into the zone than its (13.1 m/s flat out, not 12.6): at
-      // 0.59 each level's rivals vault what they did before (tools/simulate.mjs).
-      markScale: 0.59,
+      // The mark for a body height over the bar: the original's share of it. Same speed into the
+      // zone, same timing, and you vault what you would there (within about 2% on a clean one).
+      markScale: 0.7665,
     },
     // Layout as in the original (further than real): the standards stand well past the box, so
     // you push off the pole and fly forward to the bar, leaving the pole behind; the mat starts
@@ -551,9 +550,9 @@ export const CONFIG = {
     // 83% of the way down).
     camera: { topFrac: 0.3, zoom: 1, plantKick: 0.45, lead: 3.5, zoneLead: 2, flyLead: 0.6, drop: 0.17 },
     ai: {
-      highschool: { cadence: [1.9, 2.52], pressErr: 0.26, releaseErr: 0.28, missChance: 0.1 },
-      collegiate: { cadence: [2.7, 3.4], pressErr: 0.18, releaseErr: 0.2, missChance: 0.07 },
-      pro: { cadence: [3.7, 4.5], pressErr: 0.08, releaseErr: 0.1, missChance: 0.03 },
+      highschool: { cadence: [2.1, 2.8], pressErr: 0.22, releaseErr: 0.22, missChance: 0.1 },
+      collegiate: { cadence: [2.65, 3.3], pressErr: 0.18, releaseErr: 0.2, missChance: 0.07 },
+      pro: { cadence: [3.45, 4.2], pressErr: 0.11, releaseErr: 0.13, missChance: 0.03 },
     },
   },
 

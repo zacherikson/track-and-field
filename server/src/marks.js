@@ -25,7 +25,7 @@ export const BOARDS = {
   sprint100: { lower: true, kind: 'replay', unit: 's', min: 7.9, max: 60 },
   hurdles110: { lower: true, kind: 'trace', unit: 's', min: 10.6, max: 120 },
   longjump: { lower: false, kind: 'trace', unit: 'm', min: 0.01, max: 11.6 },
-  polevault: { lower: false, kind: 'trace', unit: 'm', min: 0.01, max: 7.3 },
+  polevault: { lower: false, kind: 'trace', unit: 'm', min: 0.01, max: 8.6 },
   javelin: { lower: false, kind: 'trace', unit: 'm', min: 0.01, max: 112 },
   tournament: { lower: false, kind: 'points', unit: 'pts', min: 1, max: 7200 },
   survival: { lower: false, kind: 'points', unit: 'pts', min: 1, max: 1000000 },

@@ -6,6 +6,27 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.25.0 — The original's vault heights
+Now that everyone runs at the original's speeds, the pole vault shows its
+heights too.
+- **Heights:** `physics.markScale` 0.59 → 0.7665, the original's. It was held
+  down because our runners used to be quicker into the plant than its. The same
+  vault now reads 30% higher: good 4.96 → 6.44 m, a perfect one 5.57 → 7.24 m.
+  A clean vault is within about 2% of the original's at the same speed. Nothing
+  about how it plays or looks changes.
+- **Rivals** are back to how hard they were before 1.24.0's running, which had
+  made High School easier and Pro harder next to you: High School cadence
+  [1.9, 2.52] → [2.1, 2.8], timing errors 0.26/0.28 → 0.22/0.22 s; Collegiate
+  [2.7, 3.4] → [2.65, 3.3]; Pro [3.7, 4.5] → [3.45, 4.2], errors 0.08/0.1 →
+  0.11/0.13 s.
+- **Points and contract standards** follow: 5.6 m is worth 650, 6.45 m 900,
+  7.25 m 1200; standards 3.6 / 4.6 / 5.35 → 4.7 / 6.0 / 6.95 m.
+- **The vault starts a new board** (`events/boardKeys.js`): online, your best,
+  top five and ghost. The old marks are kept, unread. The server takes up to
+  8.6 m (was 7.3).
+- **Fixed:** your account's marks on a restarted board are sorted by its event's
+  rule, so a field event keeps its highest (`online/progressRules.js`).
+
 ## 1.24.0 — The original's running
 Everyone runs the way Playman Summer Games 3's athletes do (`src/athletes/
 runner.js`, our own code, built from measuring how the original behaves): the

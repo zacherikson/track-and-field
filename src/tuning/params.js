@@ -120,7 +120,7 @@ export const GROUPS = [
     events: ['polevault'],
     blurb: 'The vault is physics, as in the original: your speed into the plant zone above a floor is banked as energy, the bent pole throws you up, and letting go turns the energy into an upward kick. Your height is where your body crosses the bar.',
     params: [
-      { path: 'poleVault.physics.markScale', label: 'Height scale', unit: '%', scale: 100, min: 0.4, max: 1, step: 0.005, help: 'Your mark for where your body crosses the bar. Sets every height at once. The original shows 76.65%; ours is scaled to quicker runners.' },
+      { path: 'poleVault.physics.markScale', label: 'Height scale', unit: '%', scale: 100, min: 0.4, max: 1, step: 0.005, help: 'Your mark for where your body crosses the bar. Sets every height at once. The original: 76.65%.' },
       { path: 'poleVault.physics.energy.floor', label: 'Energy floor', unit: 'm/s', min: 5, max: 10, step: 0.05, help: 'Only your speed above this counts as energy for the release kick. The original: 7.81 m/s.' },
       { path: 'poleVault.physics.release.kick', label: 'Release kick', unit: '×', min: 0, max: 3, step: 0.05, help: 'Upward m/s at the release for every m/s of energy (above the kick floor). The original: 1.25.' },
       { path: 'poleVault.physics.release.kickFloor', label: 'Kick floor', unit: 'm/s', min: 0, max: 4, step: 0.05, help: 'Energy under this and the release adds nothing. The original: 1.32 m/s.' },

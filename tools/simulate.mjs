@@ -342,7 +342,7 @@ function pvPlayer(rate, psd, rsd) {
   const ok = vaults.filter((h) => h != null);
   return { v, best: ok.length ? Math.max(...ok) : 0, fails: vaults.length - ok.length };
 }
-console.log(`\nPOLE VAULT (physics; best of 3; plant ±sd = press timing error, release ±sd = let-go error from the best moment; world record 6.95)`);
+console.log(`\nPOLE VAULT (physics; best of 3; plant ±sd = press timing error, release ±sd = let-go error from the best moment)`);
 for (const [label, rate, psd, rsd] of [
   ['casual   3.0/s, plant ±0.12s, release ±0.12s', 3.0, 0.12, 0.12],
   ['good     3.7/s, plant ±0.07s, release ±0.07s', 3.7, 0.07, 0.07],

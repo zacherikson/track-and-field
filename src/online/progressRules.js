@@ -1,3 +1,5 @@
+import { boardOf } from '../events/boardKeys.js';
+
 /**
  * YOUR PROGRESS's rules (online/progress.js): pure, shared by the game and the
  * meet server, which keeps your account's copy (server/src/api.js POST
@@ -20,7 +22,7 @@ const HIGHER = new Set(['longjump', 'polevault', 'javelin', 'tournament', 'teamt
 const BOARD_ID = /^[a-z0-9]{1,24}$/;
 const MAX_BOARDS = 30;
 
-export const lowerIsBetter = (id) => !HIGHER.has(id);
+export const lowerIsBetter = (id) => !HIGHER.has(boardOf(id)); // a board's key, as it's kept
 
 const keys = (...objs) => [...new Set(objs.flatMap((o) => Object.keys(o ?? {})))];
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);

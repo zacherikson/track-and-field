@@ -11,6 +11,7 @@ import { runUpSpeed, runUpPose } from './runUpRules.js';
 import { liveRandom } from '../core/random.js';
 import { sparkAt, tipTime, flightPath, rivalThrow } from './javelinRules.js';
 import { JavelinRenderer, drawJavelin } from '../render/javelinField.js';
+import { MarkLines, fieldBest } from './markLines.js';
 import { worldRecord } from '../online/worldRecords.js';
 import { getDifficulty, hasRivals } from '../core/storage.js';
 import { venueFor } from '../render/venues.js';
@@ -60,7 +61,8 @@ export class Javelin {
   }
 
   enter() {
-    this.track = new JavelinRenderer(this.cfg, worldRecord(this.ev), venueFor(this.live));
+    this.track = new JavelinRenderer(this.cfg, venueFor(this.live));
+    this.lines = new MarkLines(worldRecord(this.ev));
     this.camera = new Camera();
     const me = chosenPlayer(this.ev.id);
     this.player = { name: this.live ? this.live.name : me.name, colors: me.colors, isPlayer: true, jumps: [] }; // live: your username, as the others see you
@@ -116,6 +118,7 @@ export class Javelin {
     this.flightT = null; // when the flight shot started
     this.landT = null;
     this.mark = null; // { mark } or { foul: true }
+    this.lines.hold(fieldBest([this.player, ...this.rivals], (a) => this.best(a))); // the best so far, everyone's
     this.sparks = [];
     this.lastPose = null;
     this.ghost.startAttempt(t);
@@ -297,6 +300,7 @@ export class Javelin {
   land(t) {
     const s = this.shot;
     this.mark = s.foul ? { foul: true } : { mark: s.path.mark };
+    if (!s.foul) this.lines.result(s.path.mark, t + 0.7); // once your own line's drawn
     this.landT = t;
     this.landAng = this.javelinAt(s.T).ang; // stuck at the angle it came down at
     navigator.vibrate?.(30);
@@ -311,6 +315,10 @@ export class Javelin {
       if (rv.live) continue; // another player: their marks come from their phone
       const level = { ...this.lv, cadence: [rv.cadence, rv.cadence] };
       rv.jumps.push(rivalThrow(level, this.cfg, () => this.rivalRunUp(rv)));
+    }
+    if (this.round >= this.cfg.rounds) {
+      this.lines.hold(fieldBest([this.player, ...this.rivals], (a) => this.best(a)));
+      this.track.lines = this.lines.at(this.now);
     }
     this.setState('mark');
     // A last throw run through the line: the late hits start right here (brawl/fieldLateHits.js).
@@ -558,6 +566,7 @@ export class Javelin {
     const cam = { x, ppm: this.cfg.view.ppm };
     const tr = this.track;
     const up = j.y / 2; // it climbs over 30 m: drawn at half height, to keep the stands in the shot
+    tr.lines = this.lines.at(this.now);
     tr.drawFlight(ctx, view, cam, x, up);
     const len = this.cfg.javelinLength * this.cfg.view.ppm;
     // The javelin's tip is at (tipX, tipY) on screen; it comes down into the field at landY.
@@ -574,6 +583,8 @@ export class Javelin {
     const cy = tipY + (Math.sin(ang) * len) / 2;
     const lift = Math.max(0, view.h * 0.16 - cy); // keep the whole javelin on screen at the top of the climb
     if (landed) this.drawMarkLine(ctx, view, tipX, landY, age);
+    tr.drawLines(ctx, view, cam, x, up);
+    if (landed) this.drawMarkLabel(ctx, view, tipX, landY, age);
     drawJavelin(ctx, cx, cy + lift, len, ang, 5);
     if (landed) {
       // A little spray of turf where it went in.
@@ -593,7 +604,7 @@ export class Javelin {
 
   /**
    * The line across the field where the javelin landed, drawing out from the
-   * spot, with the distance (or FOUL). Straight up the screen: this shot sees
+   * spot. Straight up the screen: this shot sees
    * the field side on, its stripes and distance boards upright.
    */
   drawMarkLine(ctx, view, x, y, age) {
@@ -613,7 +624,12 @@ export class Javelin {
     ctx.lineTo(x, y1);
     ctx.stroke();
     ctx.restore();
-    if (k < 1) return;
+  }
+
+  /** The distance beside it (or FOUL), once it's drawn. */
+  drawMarkLabel(ctx, view, x, y, age) {
+    if (age < 0.5) return;
+    const foul = this.shot.foul;
     const label = foul ? 'FOUL' : `${this.mark.mark.toFixed(2)} m`;
     const lx = x;
     const ly = y + (view.h - y) * 0.55;

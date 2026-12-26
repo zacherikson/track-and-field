@@ -6,6 +6,33 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.31.0 — Lines to beat, and a proper landing in the sand
+### The sand
+The long jump's landing is redrawn (`render/sand.js`). Looks and sound only: jumps, marks
+and timing are unchanged.
+- **The splash:** hundreds of grains thrown up and ahead of you that arc, fall and stay where
+  they land, in a low cloud of dust. It was 24 white puffs.
+- **You dig in:** your heels cut a furrow that lengthens as you slide, with heaped edges, and
+  you sit in the sand, not on it. Crumple, and you leave a dent the length of your body.
+- **The pit** is raked, with loose grains, in each venue's own sand. Raked again every round.
+- **Your shadow** stays under you as you roll and get up (it was left behind after a crumple).
+- **A sound** as you land: a soft thump and a hiss.
+- `landing.splash` 24 puffs → 200 grains. Tests: `test/sand.test.mjs`.
+
+### Lines to beat
+The long jump, pole vault and javelin show the marks to beat, as the original does
+(`events/markLines.js`): **red** at the world record (the top of the online board), **blue**
+at the best of the event so far, whoever's it is.
+- They hold still while you go. Beat the best and the blue line slides on to your mark and
+  blinks for 2 s; beat the record and the red one follows. No line for what nobody has yet.
+- **Long jump:** across the sand, with a WR tag at the far end.
+- **Javelin:** across the field in the flight shot, with the WR board. Straight, not the
+  original's arcs: our shot looks across the field, not along it.
+- **Pole vault:** on the far post. They move as you cross the bar, while the top of the post
+  is on screen. The blue one is ours: the original has only the record there.
+- One set of colors, the original javelin's (its long jump's are paler, and lost on our sand).
+- Tests: `test/markLines.test.mjs`.
+
 ## 1.30.0 — The original's run-ups
 The long jump, pole vault and javelin run-ups are now as long as the original's, and
 the white section before each zone is gone: you tap right up to the pads turning orange.

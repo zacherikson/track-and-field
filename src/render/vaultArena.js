@@ -1,3 +1,4 @@
+import { LINE_COLORS } from '../events/markLines.js';
 import { text, roundRect } from '../core/ui.js';
 import { RunwayRenderer, runwayZones } from './runway.js';
 import { venueFor } from './venues.js';
@@ -17,12 +18,12 @@ const PAD = { from: -0.4, low: 0.09, high: 0.5, wide: 0.17 }; // (low and narrow
  * draws sky above the stadium.
  */
 export class VaultRenderer extends RunwayRenderer {
-  constructor(cfg, venue = venueFor(), record = null) {
+  constructor(cfg, venue = venueFor()) {
     super(cfg.runway, { from: 0, to: 0 }, runwayZones(cfg), venue);
     this.cfg = cfg;
     this.bar = null; // crossbar height (m), or null: the vault moves it (rising with you, stopping where you go over)
     this.lastHeight = null; // marker on the upright for the last vault (m)
-    this.record = record; // the world record (m), flagged on the far upright; null: no flag
+    this.lines = { best: null, record: null }; // the lines to beat (m; events/markLines.js), on the far upright
   }
 
   drawSky(ctx, view) {
@@ -211,11 +212,11 @@ export class VaultRenderer extends RunwayRenderer {
     return mark / (this.cfg.physics?.markScale ?? 1);
   }
 
-  /** One upright (yellow post) at depth z, from the ground to above the drawn world record and the bar. */
+  /** One upright (yellow post) at depth z, from the ground to above the lines to beat and the bar. */
   drawPost(ctx, view, camera, z, labels) {
     const x = this.cfg.uprightX;
     const base = this.point(camera, view, x, z, 0);
-    const top = this.point(camera, view, x, z, Math.max(7.4, this.drawnHeight(this.record ?? 0) + 0.5, (this.bar ?? 0) + 0.5));
+    const top = this.point(camera, view, x, z, Math.max(7.4, this.drawnHeight(Math.max(this.lines.record ?? 0, this.lines.best ?? 0)) + 0.5, (this.bar ?? 0) + 0.5));
     const w = Math.max(3, 0.07 * this.hPx(camera, z));
     const U = this.venue.upright;
     // The far one stands behind the mat, which hides its foot.
@@ -242,13 +243,18 @@ export class VaultRenderer extends RunwayRenderer {
       ctx.fillRect(c.x - w * 0.9, c.y - 2, w * 1.8, 9);
     }
     if (!labels) return;
-    // The world record on the far post (as in the original), where a record vault crosses it: your
+    // The lines to beat, sticking out from the far post where a vault that high crosses it: your
     // body flies higher than your mark (physics.markScale), so no meter marks (they'd be wrong).
-    if (this.record != null) {
-      const wr = this.point(camera, view, x, z, this.drawnHeight(this.record));
-      ctx.fillStyle = '#e8281e';
-      ctx.fillRect(wr.x + w / 2, wr.y - 7, 24, 14);
-      text(ctx, 'WR', wr.x + w / 2 + 12, wr.y, { size: 10, color: '#fff' });
+    for (const line of ['record', 'best']) {
+      if (this.lines[line] == null) continue;
+      const p = this.point(camera, view, x, z, this.drawnHeight(this.lines[line]));
+      ctx.fillStyle = 'rgba(10,20,40,0.35)';
+      ctx.fillRect(p.x + w / 2, p.y + 2, 34, 2);
+      ctx.fillStyle = LINE_COLORS[line];
+      ctx.fillRect(p.x + w / 2, p.y - 2, 34, 4);
+      if (line !== 'record') continue;
+      ctx.fillRect(p.x + w / 2 + 34, p.y - 8, 26, 16);
+      text(ctx, 'WR', p.x + w / 2 + 47, p.y + 0.5, { size: 11, color: '#fff' });
     }
     if (this.lastHeight != null) {
       const p = this.point(camera, view, x, z, this.lastHeight);

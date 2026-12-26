@@ -408,7 +408,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const midiHz = (m) => 440 * 2 ** ((m - 69) / 12);
 
 // The made sounds; 'made-crowd' and 'made-cheer' stand in where a venue's recording isn't here.
-const MAKERS = { music: makeMusic, 'made-crowd': makeCrowd, gun: makeGun, 'made-cheer': makeCheer, applause: makeApplause, groan: makeGroan, thud: makeThud, whoosh: makeWhoosh };
+const MAKERS = { music: makeMusic, 'made-crowd': makeCrowd, gun: makeGun, 'made-cheer': makeCheer, applause: makeApplause, groan: makeGroan, thud: makeThud, whoosh: makeWhoosh, sand: makeSand };
 
 /** Renders `secs` of stereo sound: `build(oc, out)` wires it up. */
 function render(secs, build) {
@@ -712,6 +712,34 @@ function makeThud() {
     ng.gain.setValueAtTime(0.8, 0);
     ng.gain.setTargetAtTime(0, 0.005, 0.04);
     n.connect(lp).connect(ng).connect(dest);
+    n.start();
+  });
+}
+
+/** Landing in sand: a soft thump, then the hiss of it flying up and pattering down (~0.8 s). */
+function makeSand() {
+  return render(0.9, (oc, dest) => {
+    const o = oc.createOscillator();
+    o.frequency.setValueAtTime(90, 0);
+    o.frequency.exponentialRampToValueAtTime(40, 0.12);
+    const og = oc.createGain();
+    og.gain.setValueAtTime(0.7, 0);
+    og.gain.setTargetAtTime(0, 0.01, 0.05);
+    o.connect(og).connect(dest);
+    o.start();
+    o.stop(0.5);
+    const n = source(oc, noise(oc, 0.9), false);
+    const bp = oc.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.6;
+    bp.frequency.setValueAtTime(1500, 0);
+    bp.frequency.exponentialRampToValueAtTime(3800, 0.5);
+    const g = oc.createGain();
+    g.gain.setValueAtTime(0, 0);
+    g.gain.linearRampToValueAtTime(0.8, 0.012);
+    g.gain.setTargetAtTime(0.16, 0.03, 0.06);
+    g.gain.setTargetAtTime(0, 0.35, 0.12);
+    n.connect(bp).connect(g).connect(dest);
     n.start();
   });
 }

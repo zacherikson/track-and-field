@@ -1091,12 +1091,25 @@ export function joints(x, y, H, pose) {
 }
 
 /** Ground shadow under a figure at (x, y); at groundY when it's in the air, smaller and fainter the higher it is. */
-export function drawShadow(ctx, x, y, H, groundY = y) {
+export function drawShadow(ctx, x, y, H, groundY = y, { x: dx = 0, w = 0.2 } = {}) {
   const lift = Math.max(0, groundY - y) / H;
   ctx.fillStyle = `rgba(0,0,0,${0.22 * Math.max(0.3, 1 - lift)})`;
   ctx.beginPath();
-  ctx.ellipse(x, groundY + 1, 0.2 * H * Math.max(0.5, 1 - lift * 0.8), 0.04 * H, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + dx * H, groundY + 1, w * H * Math.max(0.5, 1 - lift * 0.8), 0.04 * H, 0, 0, Math.PI * 2);
   ctx.fill();
+}
+
+/**
+ * The shadow of a body down on the ground: under all of it, from head to foot, not
+ * just where the figure's drawn from. { x: its middle, w: half its width }, in figure
+ * heights; `k` 0..1 eases it in from a standing one.
+ */
+export function poseShadow(pose, k = 1) {
+  const xs = [pose.hipX, pose.hipX + Math.sin(pose.lean) * 0.36];
+  for (const { thigh, shin } of pose.legs) xs.push(pose.hipX + (Math.sin(thigh) + Math.sin(shin)) * 0.25);
+  const [a, b] = [Math.min(...xs), Math.max(...xs)];
+  const q = Math.min(1, Math.max(0, k));
+  return { x: lerp(0, (a + b) / 2, q), w: lerp(0.2, Math.max(0.2, (b - a) / 2), q) };
 }
 
 /**
@@ -1131,7 +1144,7 @@ export function drawFigure(ctx, x, y, H, pose, colors, groundY = y) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  drawShadow(ctx, x, y, H, groundY);
+  drawShadow(ctx, x, y, H, groundY, pose.shadow);
 
   // Gear (economy/items.js, from gearColors): on the far side a shade darker, like the skin.
   const tint = (c, far) => (far ? shade(c, 0.7) : c);

@@ -4,13 +4,16 @@ import { Camera } from '../core/camera.js';
 import { clamp, rand, shuffle } from '../core/math.js';
 import { text, roundRect } from '../core/ui.js';
 import { player as chosenPlayer, rivals as rivalRoster, heightOf, REFEREE } from '../athletes/roster.js';
-import { drawFigure, lerpPose, handPos, longJumpPose, POSES } from '../athletes/stickFigure.js';
+import { drawFigure, lerpPose, handPos, longJumpPose, poseShadow, POSES } from '../athletes/stickFigure.js';
 import { RunUp } from './runUp.js';
 import { Thumbs } from '../core/thumbs.js';
 import { runUpSpeed, runUpPose } from './runUpRules.js';
 import { liveRandom } from '../core/random.js';
 import { flightPath, landingSlide, rivalJump } from './longJumpRules.js';
+import { MarkLines, fieldBest } from './markLines.js';
+import { worldRecord } from '../online/worldRecords.js';
 import { RunwayRenderer, runwayZones } from '../render/runway.js';
+import { SandSpray, drawLip } from '../render/sand.js';
 import { getDifficulty, hasRivals } from '../core/storage.js';
 import { venueFor } from '../render/venues.js';
 import { flow } from '../flow.js';
@@ -23,7 +26,10 @@ import * as audio from '../core/audio.js';
 const LEFT_KEYS = ['ArrowLeft', 'KeyA', 'KeyZ', 'KeyF'];
 const RIGHT_KEYS = ['ArrowRight', 'KeyD', 'KeyX', 'KeyJ'];
 const BOTH_KEYS = ['Space', 'ArrowUp'];
-const FLOP_HIT = 0.42; // s after a crumpled landing: your face hits the sand
+const FLOP_KNEES = 0.06; // s after a crumpled landing: your knees hit the sand
+const FLOP_HIT = 0.42; // and your face
+const RISING = [0.75, 1.3]; // s after landing: getting up, the sand running off you
+const SINK = 0.035; // figure heights: how deep in the sand you sit
 
 /**
  * Long jump: the original's rules, physics (longJumpRules.js) and animation
@@ -61,6 +67,7 @@ export class LongJump {
   enter() {
     const cfg = this.cfg;
     this.track = new RunwayRenderer(cfg.runway, cfg.pit, runwayZones(cfg), venueFor(this.live), cfg.metre);
+    this.lines = new MarkLines(worldRecord(this.ev));
     this.camera = new Camera();
     const me = chosenPlayer(this.ev.id);
     this.player = { name: this.live ? this.live.name : me.name, colors: me.colors, isPlayer: true, jumps: [] }; // live: your username, as the others see you
@@ -110,8 +117,10 @@ export class LongJump {
     this.thumbs.reset();
     this.jump = null; // { x0, v, t0, path, apexT, stretchT, stretchK, early, foul, x, y, landT }: x, y = the point the physics flies (your feet)
     this.mark = null; // this round's result: { mark } or { foul: true }
-    this.puff = [];
+    this.sand = new SandSpray();
+    this.lines.hold(fieldBest([this.player, ...this.rivals], (a) => this.best(a))); // the best so far, everyone's
     this.track.marks = [];
+    this.track.specks = this.sand.specks;
     this.track.footmarks = [];
     this.airPose = null; // the pose you were in as the stretch, or the landing, began
     this.ghost.startAttempt(t);
@@ -259,26 +268,20 @@ export class LongJump {
       j.y = p.y;
       if (ta >= j.path.time) this.land(j.t0 + j.path.time);
     } else if (this.state === 'landed') {
-      // Momentum carries you on through the sand, trailing sand behind.
+      // Momentum carries you on through the sand, digging a furrow and ploughing it up ahead of you.
       const j = this.jump;
       const was = j.x;
-      j.x = j.path.landX + landingSlide(j.path, cfg.landing, t + dt - j.landT);
-      if (j.x - was > 0.02 && Math.random() < 0.5) this.kickSand(j.x + 0.2, 1);
-      if (j.path.collapse && !j.flopped && t - j.landT >= FLOP_HIT) {
-        // Crumpled: face-first into the sand.
-        j.flopped = true;
-        this.kickSand(j.x + 0.7 * CONFIG.figure.height, 12);
-        navigator.vibrate?.(30);
+      const on = t + dt - j.landT;
+      j.x = j.path.landX + landingSlide(j.path, cfg.landing, on);
+      if (!j.splashed && (!j.path.collapse || on >= FLOP_KNEES)) this.splash(j);
+      if (j.splashed) this.plough(j, (j.x - was) / dt, dt);
+      if (j.path.collapse && !j.flopped && on >= FLOP_HIT) this.faceDown(j);
+      if (on > RISING[0] && on < RISING[1] && this.inPit(j.x) && Math.random() < 40 * dt) {
+        this.sand.burst(j.x + (j.path.collapse ? 0.5 : 0), 1, { up: 0.2, along: 0.1, spread: 0.25, y: 0.7 }); // off your back as you get up
       }
       if (t - this.stateT > cfg.markHold) this.showMark();
     }
-    for (const p of this.puff) {
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy -= 6 * dt;
-      p.life -= dt;
-    }
-    this.puff = this.puff.filter((p) => p.life > 0 && p.y > -0.05);
+    this.sand.update(dt);
     this.camera.follow(this.bodyX(), this.state === 'air' ? this.jump.path.vx0 : r.v, dt);
   }
 
@@ -294,16 +297,59 @@ export class LongJump {
     j.x = j.path.landX;
     j.y = 0;
     this.mark = j.path.mark == null ? { foul: true } : { mark: j.path.mark }; // short of the line: no mark
-    this.track.marks.push({ x: j.path.landX });
-    this.kickSand(j.path.landX, this.cfg.landing.splash); // where the heels go in
+    if (!this.mark.foul) this.lines.result(this.mark.mark, t + 0.4); // once the splash is over
     navigator.vibrate?.(30);
     this.setState('landed');
   }
 
-  kickSand(x, n) {
-    for (let i = 0; i < n; i++) {
-      this.puff.push({ x: x + rand(-0.3, 0.3), y: 0, vx: rand(-0.8, 1.8), vy: rand(0.8, 3.2), life: rand(0.45, 0.9), r: rand(4, 11) });
+  /** Is x (m) in the sand? (Down short of the pit, there's none to throw.) */
+  inPit(x) {
+    return x > this.track.pit.from && x < this.track.pit.to;
+  }
+
+  /** Down: your heels (or knees) go in, and the sand flies up ahead of you. */
+  splash(j) {
+    j.splashed = true;
+    j.dug = { x: j.path.landX, x1: j.x, face: null };
+    this.track.marks.push(j.dug);
+    if (!this.inPit(j.x)) return;
+    const n = this.cfg.landing.splash;
+    if (j.path.collapse) this.sand.burst(j.x, n * 0.6, { up: 4.4, along: 3.5 });
+    else {
+      this.sand.burst(j.x + 0.1, n * 0.6, { up: 6, along: 6 }); // a sheet of it, out ahead
+      this.sand.burst(j.x, n * 0.4, { up: 5.5, along: 2.2 }); // and up around you
     }
+    this.sand.haze(j.x + 0.2, 12, { along: 6, size: 0.55 });
+    audio.cue('sand', j.path.collapse ? 0.7 : 1);
+  }
+
+  /** Sliding on at `v` m/s: the furrow lengthens, and sand sprays off its front. */
+  plough(j, v, dt) {
+    j.dug.x1 = Math.max(j.dug.x1, j.x + (j.path.collapse ? 0.15 : 0.3));
+    if (v < 0.5 || !this.inPit(j.x)) return;
+    const k = this.cfg.landing.splash / 200;
+    if (Math.random() < v * 11 * k * dt) this.sand.burst(j.x + 0.35, 3, { up: 0.8 + 0.4 * v, along: 0.8 * v });
+    if (Math.random() < v * 2.4 * dt) this.sand.haze(j.x + 0.2, 1, { along: 0.7 * v, size: 0.38 });
+  }
+
+  /** Crumpled: face-first into the sand. */
+  faceDown(j) {
+    j.flopped = true;
+    const H = CONFIG.figure.height;
+    j.dug.face = [j.x + 0.1 * H, j.x + 0.85 * H];
+    navigator.vibrate?.(30);
+    if (!this.inPit(j.x + 0.5 * H)) return;
+    this.sand.burst(j.x + 0.5 * H, this.cfg.landing.splash * 0.5, { up: 4, along: 1.5, spread: 0.6 });
+    this.sand.haze(j.x + 0.6 * H, 6, { along: 1, spread: 0.6 });
+    audio.cue('sand', 0.8, 0.8);
+  }
+
+  /** 0..1: how far into the sand you are now: in as you land, out as you stand up. */
+  sunk() {
+    const j = this.jump;
+    if (!j?.splashed || !this.inPit(j.x)) return 0;
+    const on = this.now - j.landT;
+    return clamp(on / 0.1, 0, 1) * clamp((1.25 - on) / 0.35, 0.3, 1);
   }
 
   /** Record this round for everyone and show the banner. */
@@ -316,6 +362,10 @@ export class LongJump {
       if (rv.live) continue; // another player: their marks come from their phone
       const level = { ...this.lv, cadence: [rv.cadence, rv.cadence] };
       rv.jumps.push(rivalJump(level, cfg, (runway) => this.rivalRunUp(rv, runway)));
+    }
+    if (this.round >= this.cfg.rounds) {
+      this.lines.hold(fieldBest([this.player, ...this.rivals], (a) => this.best(a)));
+      this.track.lines = this.lines.at(this.now);
     }
     this.setState('mark');
     // Your last jump: up on your feet in the sand, the late hits start (brawl/fieldLateHits.js).
@@ -419,6 +469,7 @@ export class LongJump {
 
   render(ctx, view) {
     if (this.after) return fieldLateRender(this, ctx, view);
+    this.track.lines = this.lines.at(this.now);
     this.track.draw(ctx, view, this.camera);
     const tr = this.track;
     const pxPerM = this.camera.ppm * tr.figureScale(1);
@@ -431,22 +482,27 @@ export class LongJump {
     const pose = this.poseFor();
     if (this.state === 'run') this.takeoffPose = pose;
     const y = air ? groundY - this.jump.y * pxPerM : groundY; // the poses place the body over the point the physics flies
-    // Sand puff behind the figure.
-    for (const p of this.puff) {
-      const s = tr.toScreen(this.camera, view, p.x, 1);
-      ctx.fillStyle = `rgba(246,236,210,${clamp(p.life / 0.6, 0, 1) * 0.9})`; // a white burst of sand, as in the original
-      ctx.beginPath();
-      ctx.arc(s.x, s.y + 4 - p.y * pxPerM, p.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
     this.drawReferee(ctx, view, pxPerM);
+    const at = tr.lanePoint(this.camera, view);
+    const sand = tr.venue.sand.sand;
+    this.sand.draw(ctx, at, pxPerM, sand, false); // the far half of the spray, behind you
     for (const fig of this.ghost.figures(this.now)) {
       const g = fig.frame;
       const gp = tr.toScreen(this.camera, view, g.x, 1);
       const gH = CONFIG.figure.height * pxPerM * heightOf(fig.colors);
       this.ghost.drawFigure(ctx, fig, gp.x, gp.y + 4 - g.e * pxPerM, gH, gp.y + 4);
     }
-    drawFigure(ctx, ground.x, y, H, pose, this.player.colors, groundY);
+    const sunk = this.sunk();
+    const down = this.jump?.landT != null && this.jump.landT <= this.now;
+    const shadow = down ? poseShadow(pose, (this.now - this.jump.landT) / 0.1) : null; // down: under all of you, wherever you've rolled to
+    drawFigure(ctx, ground.x, y + sunk * SINK * H, H, shadow ? { ...pose, shadow } : pose, this.player.colors, groundY);
+    if (sunk > 0) {
+      // The sand's near lip over what's in it: your seat, or all of you face down.
+      const flat = this.jump.flopped ? clamp((0.7 - (this.now - this.jump.landT)) / 0.12, 0, 1) : 0;
+      if (flat > 0) drawLip(ctx, at, x + (shadow.x * H) / pxPerM, (1.7 * shadow.w * H) / pxPerM, pxPerM, sand, flat);
+      else if (!this.jump.path.collapse) drawLip(ctx, at, x + (pose.hipX * H) / pxPerM, (0.34 * H) / pxPerM, pxPerM, sand, (sunk - 0.3) / 0.7);
+    }
+    this.sand.draw(ctx, at, pxPerM, sand, true); // and the near half in front
     if (this.state !== 'mark') this.ghost.sample(this.now, x, (groundY - y) / pxPerM, pose);
     this.drawControls(ctx, view);
     this.drawHUD(ctx, view);

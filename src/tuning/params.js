@@ -103,7 +103,7 @@ export const GROUPS = [
     params: [
       { path: 'longJump.jump.stretch.kick', label: 'Stretch kick', unit: 'm/s', min: 0, max: 6, step: 0.1, help: 'Upward speed the stretch gives you. Bigger = more of a second jump, and further.' },
       { path: 'longJump.jump.collapse', label: 'Speed lost past the top', unit: 'm/s²', min: 0, max: 20, step: 0.25, help: 'How fast you lose forward speed from the top until you stretch. Higher = a late stretch costs more, and none at all lands shorter.' },
-      { path: 'longJump.landing.splash', label: 'Sand splash', unit: 'puffs', min: 0, max: 60, step: 2, help: 'Sand kicked up on landing. Look only.' },
+      { path: 'longJump.landing.splash', label: 'Sand splash', unit: 'grains', min: 0, max: 300, step: 10, help: 'Sand thrown up on landing. Look only.' },
       { path: 'longJump.zoneDistance', label: 'Takeoff zone', unit: 'm', min: 4, max: 20, step: 1, help: 'Meters before the board where the pads turn orange and you can take off. The original: 16 m.' },
       { path: 'longJump.glide', label: 'Glide before the zone', unit: 'm', min: 0, max: 10, step: 1, help: 'Meters before the takeoff zone where the targets go: taps do nothing and your speed holds. 0 = no glide.' },
       { path: 'longJump.settle', label: 'Ignore stride thumbs', unit: 'ms', scale: 1000, min: 0, max: 0.6, step: 0.05, help: 'This far into the takeoff zone, thumbs overlapping from your last strides don’t count. Still holding both after it does. 0 = counts at once.' },

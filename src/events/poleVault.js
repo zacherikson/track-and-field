@@ -12,6 +12,7 @@ import { liveRandom } from '../core/random.js';
 import { newVault, rivalVault, plantX as plantXOf } from './poleVaultRules.js';
 import { bestRelease, polePose, FreePole } from './vaultPhysics.js';
 import { VaultRenderer } from '../render/vaultArena.js';
+import { MarkLines, fieldBest } from './markLines.js';
 import { worldRecord } from '../online/worldRecords.js';
 import { getDifficulty, hasRivals } from '../core/storage.js';
 import { venueFor } from '../render/venues.js';
@@ -99,7 +100,8 @@ export class PoleVault {
     this.tall = heightOf(chosenPlayer(this.ev.id).colors);
     this.figH = FIG_H * this.tall;
     this.measurePole();
-    this.track = new VaultRenderer(cfg, venueFor(this.live), worldRecord(this.ev));
+    this.track = new VaultRenderer(cfg, venueFor(this.live));
+    this.lines = new MarkLines(worldRecord(this.ev));
     this.camera = new Camera();
     const me = chosenPlayer(this.ev.id);
     this.player = { name: this.live ? this.live.name : me.name, colors: me.colors, isPlayer: true, jumps: [] }; // live: your username, as the others see you
@@ -168,6 +170,7 @@ export class PoleVault {
     this.mark = null; // { mark } or { fail: true }
     this.failWhy = null; // why there's no height, for the card
     this.hip = { x: this.runner.x, y: 0.5 * (this.figH ?? FIG_H) };
+    this.lines.hold(fieldBest([this.player, ...this.rivals], (a) => this.best(a))); // the best so far, everyone's
     this.barTop = 0; // the highest your hips have been on this attempt (the bar rises with them)
     this.track.bar = this.cfg.bar.rest;
     this.camY = (this.game.view.h * (this.cfg.camera.drop ?? 0)) / this.cfg.camera.zoom; // at rest: the runway low
@@ -479,6 +482,8 @@ export class PoleVault {
       topPose: mirror(this.state === 'vault' && this.lastPose ? this.lastPose : sw.pose), // as drawn (the hands as they held the pole)
     };
     this.peak = this.hip.y;
+    // The lines you beat move as you cross the bar: by the time you're down, the camera has left the top of the post.
+    if (vt.height != null) this.lines.result(vt.height, t + (this.fly.tBar ?? 0));
     this.setState('fly');
   }
 
@@ -628,6 +633,10 @@ export class PoleVault {
       if (rv.live) continue; // another player: their marks come from their phone
       const level = { ...this.lv, cadence: [rv.cadence, rv.cadence] };
       rv.jumps.push(rivalVault(level, this.cfg, () => this.rivalRunUp(rv)));
+    }
+    if (this.round >= this.cfg.rounds) {
+      this.lines.hold(fieldBest([this.player, ...this.rivals], (a) => this.best(a)));
+      this.track.lines = this.lines.at(this.now);
     }
     this.setState('mark');
     // Your last vault: on your feet (on the mat, facing back the way you came), the late hits start
@@ -808,6 +817,7 @@ export class PoleVault {
   render(ctx, view) {
     if (this.after) return fieldLateRender(this, ctx, view);
     const tr = this.track;
+    tr.lines = this.lines.at(this.now);
     const cam = this.camera;
     const pxPerM = cam.ppm * tr.figureScale(1);
     const H = this.figH * pxPerM;

@@ -1,6 +1,8 @@
 import { text } from '../core/ui.js';
 import { TrackRenderer } from './track.js';
 import { venueFor } from './venues.js';
+import { LINE_COLORS } from '../events/markLines.js';
+import { drawRaked, drawDug, dots } from './sand.js';
 
 /**
  * Long jump runway: the stadium from TrackRenderer (stands, boards, grass,
@@ -27,7 +29,9 @@ export class RunwayRenderer extends TrackRenderer {
     this.metre = metre; // world m to a metre of jump
     this.pit = { from: pit.from * metre, to: pit.to * metre }; // the sand; `pit` is in metres of jump from the foul line
     this.zones = zones; // colored runway sections: { from, to, color } in m before the line
-    this.marks = []; // landing marks in the sand: { x }
+    this.marks = []; // what landings dug in the sand: { x, x1, face } (sand.js drawDug)
+    this.specks = []; // sand thrown up and come to rest (sand.js SandSpray)
+    this.lines = { best: null, record: null }; // the lines to beat, in metres of jump (events/markLines.js)
     this.footmarks = []; // takeoff footprints on the runway/board: { x, foul }
   }
 
@@ -68,6 +72,35 @@ export class RunwayRenderer extends TrackRenderer {
     }
   }
 
+  /** (x m, depth across the lane 0..1) -> its point on the screen. */
+  lanePoint(camera, view) {
+    return (x, f) => this.project(camera, view, x, this.zNear + f);
+  }
+
+  /** The lines to beat, across the sand (or the runway, for a best that short of it). */
+  drawLines(ctx, view, camera) {
+    for (const line of ['record', 'best']) {
+      const m = this.lines[line];
+      const x = m * this.metre;
+      if (m == null || x > this.pit.to) continue;
+      const [z0, z1] = x > this.pit.from ? [0.16, 0.84] : [0.28, 0.72];
+      ctx.fillStyle = LINE_COLORS[line];
+      this.quad(ctx, camera, view, x - 0.045, x + 0.045, this.zNear + z0, this.zNear + z1);
+    }
+  }
+
+  /** The record's tag, on a post at the far end of its line, over the distance signs. */
+  drawRecordTag(ctx, view, camera) {
+    const x = this.lines.record * this.metre;
+    if (this.lines.record == null || x > this.pit.to) return;
+    const p = this.project(camera, view, x, this.zNear + 0.84);
+    if (p.x < -30 || p.x > view.w + 30) return;
+    ctx.fillStyle = LINE_COLORS.record;
+    ctx.fillRect(p.x - 1.5, p.y - 40, 3, 40);
+    ctx.fillRect(p.x - 15, p.y - 55, 30, 17);
+    text(ctx, 'WR', p.x, p.y - 46, { size: 12, color: '#fff' });
+  }
+
   drawTrack(ctx, view, camera) {
     const z = (f) => this.zNear + f; // depth across the single lane, 0 = near edge, 1 = far edge
     this.drawRunway(ctx, view, camera, this.pit.from);
@@ -79,6 +112,12 @@ export class RunwayRenderer extends TrackRenderer {
     this.quad(ctx, camera, view, this.pit.from - 0.15, this.pit.to + 0.15, p0 - 0.03, p1 + 0.03);
     ctx.fillStyle = this.venue.sand.sand;
     this.quad(ctx, camera, view, this.pit.from, this.pit.to, p0, p1);
+    const at = this.lanePoint(camera, view);
+    const sand = this.venue.sand.sand;
+    drawRaked(ctx, at, this.rangeAt(camera, view, p1), this.pit, [0.16, 0.84], sand);
+    for (const m of this.marks) drawDug(ctx, at, this.pit, m, sand);
+    dots(ctx, this.specks, at, camera.ppm, sand);
+    this.drawLines(ctx, view, camera);
 
     // Takeoff board (white) and the red foul line at its front edge.
     ctx.fillStyle = this.venue.board.face;
@@ -107,16 +146,6 @@ export class RunwayRenderer extends TrackRenderer {
       ctx.restore();
     }
 
-    // Landing marks from this round.
-    for (const m of this.marks) {
-      const a = this.project(camera, view, m.x - 0.15, z(0.5));
-      const b = this.project(camera, view, m.x + 0.15, z(0.5));
-      ctx.fillStyle = 'rgba(120,90,40,0.55)';
-      ctx.beginPath();
-      ctx.ellipse((a.x + b.x) / 2, a.y + 4, Math.max(4, (b.x - a.x) / 2), 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
     // Distance signs along the far edge of the pit: a meter every meter from the line.
     for (let m = Math.ceil(this.pit.from / this.metre); m <= Math.floor(this.pit.to / this.metre); m++) {
       const p = this.project(camera, view, m * this.metre, p1 + 0.04);
@@ -129,5 +158,6 @@ export class RunwayRenderer extends TrackRenderer {
       ctx.fillRect(p.x - 11 * s, p.y - 34 * s, 22 * s, 20 * s);
       text(ctx, String(m), p.x, p.y - 24 * s, { size: Math.round(14 * s), color: S.text });
     }
+    this.drawRecordTag(ctx, view, camera);
   }
 }

@@ -351,8 +351,8 @@ export const CONFIG = {
     // top: ours, for thumbs. Any earlier and the stretch is wasted, as in the original.
     stretch: { grace: 0.12 },
     // Down in the sand you slide on (looks only: the mark is where you came down): at least
-    // sitSpeed (stretched) or flopSpeed (not) m/s, slowing by `slow` m/s². splash: sand puffs.
-    landing: { sitSpeed: 9.765625, flopSpeed: 7.8125, slow: 21.875, splash: 24 },
+    // sitSpeed (stretched) or flopSpeed (not) m/s, slowing by `slow` m/s². splash: grains of sand thrown up.
+    landing: { sitSpeed: 9.765625, flopSpeed: 7.8125, slow: 21.875, splash: 200 },
     // Rivals: run-up pace from CONFIG.ai, plus where they take off relative to
     // the line (negative = over it: foul) and how late they stretch.
     ai: {

@@ -11,6 +11,7 @@ import { JavelinRenderer } from '../src/render/javelinField.js';
 import { RoadRenderer, drawCyclist } from '../src/render/road.js';
 import { buildCourse } from '../src/events/cyclingRules.js';
 import { CHARACTERS } from '../src/athletes/roster.js';
+import { LINE_COLORS } from '../src/events/markLines.js';
 import { Camera } from '../src/core/camera.js';
 import { CONFIG } from '../src/config.js';
 
@@ -69,17 +70,21 @@ for (const [id, venue] of Object.entries(VENUES)) {
 
   // Long jump: runway, pit, signs, marks.
   const lj = new RunwayRenderer(40, { from: 1, to: 10.5 }, CONFIG.longJump.runwayZones, venue);
-  lj.marks = [{ x: 7.2 }];
+  lj.marks = [{ x: 7.2, x1: 9, face: [9, 10.2] }, { x: 0.5 }];
+  lj.specks = [{ x: 8, z: 0.4, r: 0.02, shade: 1 }];
+  lj.lines = { best: 8.1, record: 9.7 };
   lj.footmarks = [{ x: -0.1, foul: false }, { x: 0.05, foul: true }];
   const ljFills = run('longJump', (ctx) => {
     const c = new Camera(); c.x = 4;
     lj.draw(ctx, view, c);
   });
+  if (!ljFills.has(LINE_COLORS.best) || !ljFills.has(LINE_COLORS.record)) throw new Error(`${id}: long jump lines never painted`);
   if (!ljFills.has(venue.sand.sand)) throw new Error(`${id}: sand never painted`);
   if (!ljFills.has(venue.signs.plate)) throw new Error(`${id}: distance signs never painted`);
 
   // Pole vault: runway, plant box, mat, both uprights, the tall sky.
   const pv = new VaultRenderer(CONFIG.poleVault, venue);
+  pv.lines = { best: 5.6, record: 6.9 };
   pv.bar = 5.2;
   pv.lastHeight = 4.8;
   const pvFills = run('vault', (ctx) => {
@@ -93,11 +98,13 @@ for (const [id, venue] of Object.entries(VENUES)) {
   if (!pvFills.has(venue.upright.post)) throw new Error(`${id}: uprights never painted`);
 
   // Javelin: runway, sector, foul line, plus the flight and landing shots.
-  const jv = new JavelinRenderer(CONFIG.javelin, 98.5, venue);
+  const jv = new JavelinRenderer(CONFIG.javelin, venue);
+  jv.lines = { best: 41, record: 45 };
   const jvFills = run('javelin', (ctx) => {
     const c = new Camera(); c.x = 2;
     jv.draw(ctx, view, c);
     jv.drawFlight(ctx, view, c, 40, 14);
+    jv.drawLines(ctx, view, c, 40, 14);
     jv.drawSkyline(ctx, view, 40, 200);
   });
   if (!jvFills.has(venue.sector.base)) throw new Error(`${id}: javelin sector never painted`);

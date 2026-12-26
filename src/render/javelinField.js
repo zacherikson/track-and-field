@@ -1,3 +1,4 @@
+import { LINE_COLORS } from '../events/markLines.js';
 import { text } from '../core/ui.js';
 import { RunwayRenderer, runwayZones } from './runway.js';
 import { venueFor } from './venues.js';
@@ -50,10 +51,9 @@ export function drawJavelin(ctx, x, y, len, ang, w = 4) {
  * field at the distance boards, the javelin stuck in the grass).
  */
 export class JavelinRenderer extends RunwayRenderer {
-  constructor(cfg, record, venue = venueFor()) {
+  constructor(cfg, venue = venueFor()) {
     super(cfg.runway, { from: 0, to: 0 }, runwayZones(cfg), venue);
     this.cfg = cfg;
-    this.record = record; // the world record (m), or null: no WR board
   }
 
   drawTrack(ctx, view, camera) {
@@ -228,7 +228,27 @@ export class JavelinRenderer extends RunwayRenderer {
       }
     }
     for (let d = 10; d <= 130; d += 10) this.drawBoard(ctx, view.w * 0.45 + (d - x) * camera.ppm * 0.6, groundY + 4, String(d), false, 1);
-    if (this.record != null) this.drawBoard(ctx, view.w * 0.45 + (this.record - x) * camera.ppm * 0.6, groundY + 4, 'WR', true, 1);
+    const wr = this.lines.record;
+    if (wr != null) this.drawBoard(ctx, view.w * 0.45 + (wr - x) * camera.ppm * 0.6, groundY + 4, 'WR', true, 1);
+  }
+
+  /**
+   * The lines to beat (events/markLines.js) across the flight shot's field: the record's from its
+   * board, and the best so far. Straight up the screen, like the boards and the stripes: the
+   * original's are arcs, but it looks along the field and this shot looks across it.
+   */
+  drawLines(ctx, view, camera, x, y) {
+    const top = this.flightGround(view, y) + 4;
+    for (const line of ['record', 'best']) {
+      const m = this.lines[line];
+      if (m == null) continue;
+      const sx = view.w * 0.45 + (m - x) * camera.ppm * 0.6;
+      if (sx < -10 || sx > view.w + 10) continue;
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(sx - 1, top, 6, view.h - top);
+      ctx.fillStyle = LINE_COLORS[line];
+      ctx.fillRect(sx - 3, top, 6, view.h - top);
+    }
   }
 
   /** A distance board: white sign (red for the record) on a red base. */

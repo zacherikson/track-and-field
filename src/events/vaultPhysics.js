@@ -422,14 +422,12 @@ export class FreePole {
     this.tip = { ...sim.tip };
     this.ticks = 0;
     this.calm = calm;
-    this.prev = null; // the ends a step ago, for drawing between steps
   }
 
   step() {
     const F = this.ticks >= this.calm ? { ...this.P.pole.free, ...this.P.pole.calm } : this.P.pole.free;
     const dt = this.P.tick;
     const { top, tip } = this;
-    this.prev = { top: { ...top }, tip: { ...tip } };
     this.ticks++;
     for (const p of [top, tip]) {
       p.x += p.vx * dt;
@@ -460,12 +458,16 @@ export class FreePole {
     }
   }
 
-  /** Stepped to `ticks` (it lies still after a few seconds), then both ends `k` of the way through the last step. */
+  /** Both ends at `ticks` (it lies still after a few seconds): on their way from the last whole step to the next. */
   at(ticks) {
     const n = Math.min(Math.floor(ticks), 160);
-    while (this.ticks < n) this.step();
-    const p = this.prev ?? this;
-    const k = Math.min(1, Math.max(0, ticks - this.ticks + 1));
+    // One step ahead of what's shown, keeping the step before.
+    while (this.ticks < n + 1) {
+      this.last = { top: { ...this.top }, tip: { ...this.tip } };
+      this.step();
+    }
+    const p = this.last;
+    const k = Math.min(1, Math.max(0, ticks - n));
     const mix = (a, b) => ({ x: a.x + (b.x - a.x) * k, y: Math.max(0, a.y + (b.y - a.y) * k) });
     return { top: mix(p.top, this.top), tip: mix(p.tip, this.tip) };
   }

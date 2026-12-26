@@ -6,6 +6,17 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.28.1 — The vault stops shaking
+From the plant zone on, the vaulter and the pole shook back and forth, about 20 px a
+frame, since 1.23.0. The vault's physics steps 32 times a second and the drawing was
+meant to fill in between, but always showed the latest step, so you moved in jerks
+under a smooth camera.
+- **Drawn between steps now:** the run in, the swing and the pole after you let go
+  (`poleVault.js` `simAt`, `vaultPhysics.js` `FreePole`). Heights and timing are unchanged.
+- **The lower hand slides along the pole smoothly.** It moved in small notches, which
+  made its arm twitch.
+- `test/vaultSmooth.test.mjs` draws whole vaults and fails if anything shakes.
+
 ## 1.28.0 — The original's javelin
 The javelin is thrown, flies and scores the way Playman Summer Games 3's does (our
 own code, built from its rules). For the same speed and hold it gives the original's

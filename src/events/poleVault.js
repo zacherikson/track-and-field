@@ -158,7 +158,8 @@ export class PoleVault {
     this.plantT = null;
     this.sim = null; // the vault's physics, from the start of the plant zone (vaultPhysics.js)
     this.simT0 = null; // when the physics started (its step 0)
-    this.simPrev = null; // the body and hands a step ago, for drawing between steps
+    this.simPrev = null; // the body and hands a step ago (where you were just before the plant)
+    this.simNext = null; // the physics a step ahead, for drawing between steps (simAt)
     this.plantDueT = null; // when the tip reaches the box (known at the zone)
     this.idealT = null; // the best moment to let go (known at the press)
     this.vault = null; // on the pole: { v, u, sw, height, barBody }
@@ -296,14 +297,26 @@ export class PoleVault {
     }
   }
 
-  /** A point of the physics (`body`, `hands` or `tip`) at time t, between its last two steps. */
+  /**
+   * A point of the physics (`body`, `hands` or `tip`) at time t: on its way from
+   * the last step to the next, worked out ahead on a copy. The physics steps 32
+   * times a second and the screen draws 60 or more: drawn only where the steps
+   * land, you'd shake back and forth against the smooth camera.
+   */
   simAt(which, t) {
     const s = this.sim;
     const cur = s[which];
-    const prev = this.simPrev?.[which];
-    if (!prev) return { x: cur.x, y: cur.y };
-    const k = clamp((t - this.simT0) / this.cfg.physics.tick - s.ticks + 1, 0, 1);
-    return { x: prev.x + (cur.x - prev.x) * k, y: prev.y + (cur.y - prev.y) * k };
+    let ahead = this.simNext;
+    if (ahead?.of !== s || ahead.ticks !== s.ticks || ahead.pressTick !== s.pressTick || ahead.releaseTick !== s.releaseTick) {
+      const next = s.clone();
+      next.step();
+      ahead = this.simNext = { of: s, ticks: s.ticks, pressTick: s.pressTick, releaseTick: s.releaseTick, next };
+    }
+    const { next } = ahead;
+    // The plant's own step only lifts the body to the hands: plant() blends that in.
+    if (s.phase === 'approach' && next.phase === 'bend') return { x: cur.x, y: cur.y };
+    const k = clamp((t - this.simT0) / this.cfg.physics.tick - s.ticks, 0, 1);
+    return { x: cur.x + (next[which].x - cur.x) * k, y: cur.y + (next[which].y - cur.y) * k };
   }
 
   /** Into the plant zone: the physics takes over from here, your speed held. */
@@ -996,12 +1009,18 @@ export class PoleVault {
     if (grip) {
       const armLen = 0.33 * H * 0.99;
       const g = cfg.pole.grip * this.tall * pxPerM;
+      const reaches = (pt) => Math.hypot(pt.x - S.x, pt.y - S.y) <= armLen;
       for (let dist = g; dist >= 0.12 * g; dist -= 0.01 * g) {
-        const pt = at(dist);
-        if (Math.hypot(pt.x - S.x, pt.y - S.y) <= armLen) {
-          low = pt;
-          break;
+        if (!reaches(at(dist))) continue;
+        // Exactly as far as it reaches: in whole notches, the nearly straight arm twitches as the grip slides.
+        let far = Math.min(g, dist + 0.01 * g);
+        for (let i = 0; i < 12 && far > dist; i++) {
+          const mid = (dist + far) / 2;
+          if (reaches(at(mid))) dist = mid;
+          else far = mid;
         }
+        low = at(dist);
+        break;
       }
       if (!low && this.state !== 'vault') low = at(0.12 * g); // running: always holding on
       if (low) pose.arms[1] = armIK(S, low, H, -1);

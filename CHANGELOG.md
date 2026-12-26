@@ -6,6 +6,16 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.29.0 — A proper vault pit
+The pole vault's landing pit is redrawn (`vaultArena.js`), in each venue's own colors.
+Same size and place: vaults, heights and landings are unchanged.
+- **The mat:** two layers of foam with sections, straps and the game's name, under a
+  padded, seamed cover with an edge and piping, and a shadow on the grass. It was a flat slab.
+- **Sloped pads** either side of the box, clear of where the pole plants.
+- **The box** is a sunken steel trough, and the runway ends there (it ran on past the mat).
+- **The posts** slide out of a sleeve, carry the bar on clamps, and the near one has a
+  foot and a foam pad. The far one stands behind the mat; it used to show through it.
+
 ## 1.28.1 — The vault stops shaking
 From the plant zone on, the vaulter and the pole shook back and forth, about 20 px a
 frame, since 1.23.0. The vault's physics steps 32 times a second and the drawing was

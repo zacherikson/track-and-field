@@ -29,7 +29,7 @@ function recorder() {
     fillRect() {}, strokeRect() {}, clearRect() {},
     beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, fill() {}, stroke() {},
     quadraticCurveTo() {}, bezierCurveTo() {}, setLineDash() {}, globalAlpha: 1, letterSpacing: '0px',
-    arc() {}, ellipse() {}, rect() {}, clip() {},
+    arc() {}, arcTo() {}, ellipse() {}, rect() {}, clip() {},
     save() {}, restore() {}, translate() {}, scale() {}, rotate() {},
     createLinearGradient: grad, createRadialGradient: grad,
     measureText: (s) => ({ width: s.length * 8 }),

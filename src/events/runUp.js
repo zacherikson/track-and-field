@@ -105,6 +105,16 @@ export class RunUp {
     this.runner.carry();
   }
 
+  /**
+   * Past the zone's first `settle` s at t. Until then your thumbs may still be
+   * finishing your last strides, and fast ones overlap: both down isn't yet a
+   * takeoff, a plant or a throw (no good one comes that early). Still both down
+   * after it, and it counts.
+   */
+  settled(t, settle = 0) {
+    return this.zoneT != null && t >= this.zoneT + settle - 1e-9;
+  }
+
   /** The hit rings fade (`end`: the end of this frame). */
   update(end) {
     this.rings = this.rings.filter((ring) => end - ring.t0 < CONFIG.sprint100.pads.hitRing.duration);

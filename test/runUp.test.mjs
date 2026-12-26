@@ -1,6 +1,8 @@
 // The field events' run-up (src/events/runUpRules.js): one for every field event, rivals and the simulator. Run: node --test test/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { plantX } from '../src/events/poleVaultRules.js';
+import { runwayZones } from '../src/render/runway.js';
 import { CONFIG } from '../src/config.js';
 import { runUpSpeed } from '../src/events/runUpRules.js';
 import { seededRandom } from '../src/core/random.js';
@@ -29,9 +31,20 @@ test("a rival's run-up: the same random numbers, the same speed; Pros faster tha
   }
 });
 
-test('the glide: before the zone the targets go, taps do nothing and your speed holds (long jump)', async () => {
+test('no white section: the targets run right up to the zone, on the original\'s run-ups', () => {
+  // From its code: starts 59.34, 60 and 70 m out; zones 16, 20 (from the box) and 30 m.
+  const { longJump: L, poleVault: V, javelin: J } = CONFIG;
+  for (const c of [L, V, J]) assert.equal(c.glide, 0);
+  assert.deepEqual([L.runway, V.runway, J.runway], [59.34, 60, 70]);
+  assert.deepEqual([L.zoneDistance, J.zoneDistance], [16, 30]);
+  assert.ok(Math.abs(V.zoneDistance - plantX(V) - 20) < 0.1, `${V.zoneDistance - plantX(V)} m before the box`);
+  for (const c of [L, V, J]) assert.ok(runwayZones(c).every((z) => z.color !== '#ffffff'), 'no white stripe');
+});
+
+test('the glide (off, but still on the tuning screens): before the zone the targets go, taps do nothing and your speed holds (long jump)', async (t) => {
   const { runUpLJ } = await import('./helpers/strideRuns.mjs');
-  assert.equal(LJ.glide, 5);
+  t.after(() => (LJ.glide = 0));
+  LJ.glide = 5;
   let start = null; // { x, v, hits, misses } as the glide starts
   let zone = null; // the same as the zone starts
   let tried = false;

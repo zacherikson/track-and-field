@@ -104,8 +104,9 @@ export const GROUPS = [
       { path: 'longJump.jump.stretch.kick', label: 'Stretch kick', unit: 'm/s', min: 0, max: 6, step: 0.1, help: 'Upward speed the stretch gives you. Bigger = more of a second jump, and further.' },
       { path: 'longJump.jump.collapse', label: 'Speed lost past the top', unit: 'm/s²', min: 0, max: 20, step: 0.25, help: 'How fast you lose forward speed from the top until you stretch. Higher = a late stretch costs more, and none at all lands shorter.' },
       { path: 'longJump.landing.splash', label: 'Sand splash', unit: 'puffs', min: 0, max: 60, step: 2, help: 'Sand kicked up on landing. Look only.' },
-      { path: 'longJump.zoneDistance', label: 'Takeoff zone', unit: 'm', min: 4, max: 20, step: 1, help: 'Meters before the board where the pads turn orange and you can take off.' },
+      { path: 'longJump.zoneDistance', label: 'Takeoff zone', unit: 'm', min: 4, max: 20, step: 1, help: 'Meters before the board where the pads turn orange and you can take off. The original: 16 m.' },
       { path: 'longJump.glide', label: 'Glide before the zone', unit: 'm', min: 0, max: 10, step: 1, help: 'Meters before the takeoff zone where the targets go: taps do nothing and your speed holds. 0 = no glide.' },
+      { path: 'longJump.settle', label: 'Ignore stride thumbs', unit: 'ms', scale: 1000, min: 0, max: 0.6, step: 0.05, help: 'This far into the takeoff zone, thumbs overlapping from your last strides don’t count. Still holding both after it does. 0 = counts at once.' },
     ],
   },
   {
@@ -126,8 +127,9 @@ export const GROUPS = [
     events: ['polevault'],
     blurb: 'Press and hold both as the spark reaches the tip of the pole (the plant). Let go as it climbs back to your hands (the release). The spark shows the best moment for your vault, worked out by the physics.',
     params: [
-      { path: 'poleVault.zoneDistance', label: 'Plant zone', unit: 'm', min: 5, max: 20, step: 1, help: 'Meters before the plant where the pads turn orange and the spark starts down the pole. Shorter = the spark runs down faster.' },
+      { path: 'poleVault.zoneDistance', label: 'Plant zone', unit: 'm', min: 5, max: 20, step: 0.1, help: 'Meters before the plant where the pads turn orange and the spark starts down the pole. Shorter = the spark runs down faster.' },
       { path: 'poleVault.glide', label: 'Glide before the zone', unit: 'm', min: 0, max: 10, step: 1, help: 'Meters before the plant zone where the targets go: taps do nothing and your speed holds. 0 = no glide.' },
+      { path: 'poleVault.settle', label: 'Ignore stride thumbs', unit: 'ms', scale: 1000, min: 0, max: 0.6, step: 0.05, help: 'This far into the plant zone, thumbs overlapping from your last strides don’t count. Still holding both after it does. 0 = counts at once.' },
       { path: 'poleVault.physics.press.perfect', label: 'Plant: free early', unit: 'm', min: 0, max: 2, step: 0.01, help: 'How far short of the box the pole tip can still be when you press, at no cost. The original: 0.37 m (about 0.03 s).' },
       { path: 'poleVault.physics.press.earlyCost', label: 'Plant: early cost', unit: 'm/s per m', min: 0, max: 6, step: 0.1, help: 'Energy lost for every m further out the tip is when you press. The original: 2.' },
       { path: 'poleVault.lateMiss', label: 'Run-through', unit: 'ms', scale: 1000, min: 0.15, max: 0.8, step: 0.01, help: 'No press within this long after the plant and you run through: no height.' },
@@ -161,6 +163,7 @@ export const GROUPS = [
     params: [
       { path: 'javelin.zoneDistance', label: 'Throw zone', unit: 'm', min: 8, max: 30, step: 1, help: 'Meters before the foul line where the pads turn orange and you can start holding.' },
       { path: 'javelin.glide', label: 'Glide before the zone', unit: 'm', min: 0, max: 10, step: 1, help: 'Meters before the throw zone where the targets go: taps do nothing and your speed holds. 0 = no glide.' },
+      { path: 'javelin.settle', label: 'Ignore stride thumbs', unit: 'ms', scale: 1000, min: 0, max: 0.6, step: 0.05, help: 'This far into the throw zone, thumbs overlapping from your last strides don’t count. Still holding both after it does. 0 = counts at once.' },
       { path: 'javelin.regrip', label: 'Re-grip window', unit: 'ms', scale: 1000, min: 0, max: 0.6, step: 0.05, help: 'A thumb that comes up this soon after the hold starts and goes back down doesn’t throw (your last stride’s thumb gripping again). 0 = any lift throws.' },
       { path: 'javelin.aim.rate', label: 'Spark speed', unit: '°/s', min: 15, max: 90, step: 1, help: 'How fast the spark runs up the javelin (45° is the tip). Lower = more time to pick your moment.' },
       { path: 'javelin.throw.runOn', label: 'Run on', unit: 's', min: 0, max: 0.8, step: 0.05, help: 'How long you run on after letting go before the javelin leaves your hand. Past the line by then is a foul.' },

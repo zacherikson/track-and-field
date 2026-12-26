@@ -238,7 +238,8 @@ export class PoleVault {
 
   /**
    * A hold, checked every step: thumbs down from before the plant zone (one
-   * still down from the last stride, say) press as the zone starts.
+   * still down from the last stride, say) press once its first moment is over
+   * (`settle`).
    */
   holdGates() {
     if (this.holdT != null || !((this.state === 'run' && !this.runUp.striding) || this.state === 'vault')) return;
@@ -248,9 +249,9 @@ export class PoleVault {
     if (this.canPlant(t)) this.plantPress(Math.max(t2, t));
   }
 
-  /** A press counts anywhere in the plant zone (early costs you), and up to `lateMiss` after the plant. */
+  /** A press counts anywhere in the plant zone past its first moment (`settle`; early costs you), and up to `lateMiss` after the plant. */
   canPlant(t) {
-    if (!this.sim) return false;
+    if (!this.sim || !this.runUp.settled(t, this.cfg.settle)) return false;
     if (this.plantT != null) return t - this.plantT <= this.cfg.lateMiss;
     return true;
   }

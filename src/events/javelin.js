@@ -207,6 +207,12 @@ export class Javelin {
 
   /** Let go: you run on for `throw.runOn` s, and the javelin leaves your hand from there. */
   letGo(t) {
+    // In the zone's first moment it's only your last strides' thumbs passing: not a throw, and not a hold.
+    if (!this.runUp.settled(t, this.cfg.settle)) {
+      this.holdT = null;
+      this.liftT = null;
+      return;
+    }
     const r = this.runner;
     const cfg = this.cfg;
     const held = t - this.holdT;

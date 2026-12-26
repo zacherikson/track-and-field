@@ -6,6 +6,22 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.30.0 — The original's run-ups
+The long jump, pole vault and javelin run-ups are now as long as the original's, and
+the white section before each zone is gone: you tap right up to the pads turning orange.
+- **Long jump:** runway 50 → 59.34 m, takeoff zone 12 → 16 m: 33 → 43 m of tapping.
+- **Pole vault:** runway 59 → 60 m to the box, plant zone 17 → 15.3 m (20 m before the
+  box): 32 → 40 m of tapping. The spark runs down the pole about 10% faster.
+- **Javelin:** runway 68 → 70 m, same 30 m throw zone: 33 → 40 m of tapping.
+- **The glide** (1.10.0, the white section) is 5 → 0 m. It's still on the tuning screens.
+- **Fast thumbs don't set you off** (new, not in the original): for the first 0.3 s of the
+  zone (`settle`), thumbs overlapping from your last strides aren't a takeoff, a plant or a
+  throw. Still down after that, they count; a javelin hold counts from when you pressed.
+- The colored runway stripes fit the new zones.
+- Simulator, clean attempts: good long jump 9.28 → 9.36 m, vault 6.24 → 6.37 m, javelin
+  87.7 → 90.7 m; perfect within 0.2 m in every event. Same leaderboards.
+- Tests #17f and "no white section"; #8b, #14 and #17c follow the new zone and `settle`.
+
 ## 1.29.1 — Updates show up at once
 - **The game looks for a newer release** as it opens, and when you come back to it on
   the home screen, and reloads into it (`core/update.js`). GitHub Pages lets a phone

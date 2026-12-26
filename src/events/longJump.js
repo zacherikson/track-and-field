@@ -162,7 +162,8 @@ export class LongJump {
       if ((this.state === 'ready' || this.state === 'run') && this.runUp.striding) this.stride(action, e.t);
       else if (this.state === 'run' && !this.runUp.striding) {
         // A snap chord, or both thumbs now down (one pressed since the pads lit).
-        if (this.chord(action, e.t) || this.thumbs.both(this.runUp.armT) != null) this.takeoff(e.t);
+        const both = this.chord(action, e.t) || this.thumbs.both(this.runUp.armT) != null;
+        if (both && this.runUp.settled(e.t, this.cfg.settle)) this.takeoff(e.t);
       } else if (this.state === 'air' && this.jump.stretchT == null && !this.jump.early) {
         const j = this.jump;
         const grace = j.apexT - this.cfg.stretch.grace;
@@ -183,7 +184,7 @@ export class LongJump {
    * then. A snap tap has already been taken by the event loop.
    */
   holdGates(end) {
-    if (this.state === 'run' && !this.runUp.striding) {
+    if (this.state === 'run' && this.runUp.settled(this.now, this.cfg.settle)) {
       const t2 = this.thumbs.both(this.runUp.armT);
       if (t2 != null) this.takeoff(Math.max(t2, this.now));
     } else if (this.state === 'air' && this.jump.stretchT == null && end >= this.jump.apexT) {

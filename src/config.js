@@ -322,16 +322,17 @@ export const CONFIG = {
    */
   longJump: {
     rounds: 3, // attempts; your best counts
-    runway: 50, // m from the start to the foul line (front edge of the board): 33 m of strides before the glide and the zone
+    runway: 59.34, // m from the start to the foul line (front edge of the board), the original's: 43 m of strides, then the zone
     // The runway's edge stripes are colored before the board, as in the
     // original, so the line doesn't sneak up on you (m before the foul line).
     runwayZones: [
-      { from: 12, to: 8, color: '#ffd21f' }, // yellow: the takeoff pads start blinking at 12 m
-      { from: 8, to: 4, color: '#ff8a1c' }, // orange
-      { from: 4, to: 0.2, color: '#e8281e' }, // red: jump now
+      { from: 16, to: 10.7, color: '#ffd21f' }, // yellow: the takeoff pads start blinking at 16 m
+      { from: 10.7, to: 5.3, color: '#ff8a1c' }, // orange
+      { from: 5.3, to: 0.2, color: '#e8281e' }, // red: jump now
     ],
-    zoneDistance: 12, // m before the line where the pads turn orange: strides stop, press both to take off
-    glide: 5, // m before the zone: the targets go, taps do nothing, your speed holds (0 = none)
+    zoneDistance: 16, // m before the line where the pads turn orange: strides stop, press both to take off
+    glide: 0, // m before the zone where the targets go and your speed holds, striped white (0 = none, as in the original)
+    settle: 0.3, // s into the zone that thumbs overlapping from your last strides don't count as a takeoff (runUp.js settled)
     blink: { period: 0.6, on: 0.3 }, // s: the orange takeoff pads blink, as in the original
     chordWindow: 0.08, // s: left + right presses this close together count as both (a snap tap); holding both down counts however far apart they landed
     overrun: 2, // m past the line without jumping and it's a foul
@@ -379,9 +380,10 @@ export const CONFIG = {
    */
   javelin: {
     rounds: 3, // throws; your best counts
-    runway: 68, // m from the start to the foul line: 33 m of strides before the glide and the zone, as in the long jump
+    runway: 70, // m from the start to the foul line, the original's: 40 m of strides, then the zone
     zoneDistance: 30, // m before the line: orange pads, strides stop, press and hold both to draw the javelin back
-    glide: 5, // m before the zone: the targets go, taps do nothing, your speed holds (0 = none)
+    glide: 0, // m before the zone where the targets go and your speed holds, striped white (0 = none, as in the original)
+    settle: 0.3, // s into the zone that thumbs overlapping from your last strides don't count as a throw (runUp.js settled)
     // Runway edge stripes, in m before the line (as in the original: yellow, orange, then red).
     runwayZones: [
       { from: 30, to: 20, color: '#ffd21f' },
@@ -425,7 +427,7 @@ export const CONFIG = {
    */
   poleVault: {
     rounds: 3, // attempts; your best counts
-    runway: 59, // m from the start to the box: 33 m of strides before the glide and the zone (the plant is 4.03 m short of the box), as in the long jump
+    runway: 60, // m from the start to the box, the original's: 40 m of strides, then the zone (the plant is about 4.7 m short of the box)
     // The pole (its length is the physics': physics.pole.length, tip to the top hand, which holds
     // the very end). gripY: about where the top hand is at the plant (m), which sets plantX, where
     // your hips are as the tip reaches the box, -sqrt(length² - gripY²): the run-up and its zone are laid out
@@ -437,12 +439,13 @@ export const CONFIG = {
     // sparkDelay: share of the zone before the spark sets off from your hands (the original's
     // starts about 0.17 s after the pads light). docs/pole-vault-original.md has the measurements.
     pole: { gripY: 1.7, carryAngle: 0.698132, grip: 0.55, dropShare: 0.85, sparkDelay: 0.1 },
-    zoneDistance: 17, // m before the plant: orange pads, strides stop, the pole tip drops to the box and the spark runs down it (about 1.55 s at 40 km/h; Zachary's tuning, the original's is 1.37 s)
-    glide: 5, // m before the zone: the targets go, taps do nothing, your speed holds (0 = none)
+    zoneDistance: 15.3, // m before the plant (20 before the box, as in the original): orange pads, strides stop, the pole tip drops to the box and the spark runs down it (about 1.4 s at 40 km/h)
+    glide: 0, // m before the zone where the targets go and your speed holds, striped white (0 = none, as in the original)
+    settle: 0.3, // s into the zone that thumbs overlapping from your last strides don't count as a plant (runUp.js settled)
     // Runway edge stripes, in m before the box (the plant is about 4.7 m out).
     runwayZones: [
-      { from: 22, to: 16, color: '#ffd21f' },
-      { from: 16, to: 10, color: '#ff8a1c' },
+      { from: 20, to: 15, color: '#ffd21f' },
+      { from: 15, to: 10, color: '#ff8a1c' },
       { from: 10, to: 4.8, color: '#e8281e' },
     ],
     blink: { period: 0.6, on: 0.3 }, // s: the orange pads blink while the spark runs down

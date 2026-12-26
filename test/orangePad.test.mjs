@@ -62,10 +62,10 @@ test('#5 long jump: both thumbs down before the pads lit, never pressed again: n
 
 // ---------------------------------------------------------------- long jump stretch
 
-/** Take off with a snap tap at 0.5 (L id 1, R id 2, both still down), then `after(rig, apexT)`; returns the jump. */
+/** Take off with a snap tap at 0.9 (L id 1, R id 2, both still down), then `after(rig, apexT)`; returns the jump. */
 function ljStretch(after) {
   const { sc, rig, z } = S.longJump();
-  both(rig, z + 0.5, null);
+  both(rig, z + 0.9, null); // about 7 m out: 0.5 s in would land short of the pit
   rig.runUntil(() => sc.jump != null, 2);
   after(rig, sc.jump.apexT);
   rig.runUntil(() => sc.state === 'landed', 5);
@@ -200,10 +200,11 @@ test('#13 pole vault: a tap or a 0.5 s hold at the plant plants; release when bo
   assert.equal(v.sc.failWhy, 'held on too long');
 });
 
-test('#14 pole vault: thumbs held from before the zone press as it starts (early: it costs height)', () => {
-  const [i0, iP] = [idealAfter(0), idealAfter(P)];
+test('#14 pole vault: thumbs held from before the zone press once its first moment is over (early: it costs height)', () => {
+  const { settle } = CONFIG.poleVault;
+  const [i0, iP] = [idealAfter(settle), idealAfter(P)];
   const early = vaultMark((rig, z) => both(rig, z - 0.3, 0.3 + i0));
-  assert.ok(Math.abs(early.hold) <= TICK, `hold ${early.hold} vs the zone at 0`);
+  assert.ok(Math.abs(early.hold - settle) <= TICK, `hold ${early.hold} vs ${settle}`);
   const onTime = vaultMark((rig, z) => both(rig, z + P - 0.01, iP - P));
   assert.ok(onTime.mark > 0, `on time ${onTime.mark}`);
   assert.ok(early.mark == null || early.mark < onTime.mark - 0.5, `early ${early.mark} vs on time ${onTime.mark}`);
@@ -329,7 +330,7 @@ test('#17c javelin: a thumb up inside the re-grip window and not back down: thro
   near(j.hold, 0.51, 1e-6);
   near(j.letGo, 0.6, 1e-6);
   near(j.sc.shot.held, 0.09, 1e-6, 'held');
-  withConfig(CONFIG.javelin, { regrip: 0 }, () => {
+  withConfig(CONFIG.javelin, { regrip: 0, settle: 0 }, () => {
     const k = javelin((rig, z) => rig.at(z + 0.1, down(2, RX)).at(z + 0.15, up(1, LX)).at(z + 0.2, down(3, LX)).at(z + 1.3, up(2, RX)), { v: 6, before: (rig) => rig.at(rig.time + 0.005, down(1, LX)) });
     near(k.letGo, 0.15, 1e-6, 'regrip 0: the old behaviour');
   });
@@ -371,6 +372,28 @@ test('#17e javelin: you run on after letting go and stop where it leaves your ha
     rig.runUntil(() => sc.state === 'mark', 15);
     if (foul) assert.deepEqual(sc.mark, { foul: true });
     else assert.equal(sc.mark.mark, sc.shot.path.mark);
+  }
+});
+
+// ---------------------------------------------------------------- stride thumbs into the zone
+
+test('#17f fast thumbs overlapping from the last strides as the zone starts do nothing; still held after `settle`, they count', () => {
+  const { settle } = CONFIG.longJump;
+  // L and R, overlapping, both up again before `settle`.
+  const stray = (rig, z) => rig.at(z + 0.02, down(11, LX)).at(z + 0.09, down(12, RX)).at(z + 0.15, up(11, LX)).at(z + 0.22, up(12, RX));
+  const held = (rig, z) => both(rig, z + 0.1, 0.9);
+  for (const [name, at] of [['long jump', S.longJump], ['pole vault', S.poleVaultAt], ['javelin', S.javelin]]) {
+    let { sc, rig, z } = at();
+    stray(rig, z);
+    rig.runTo(z + 0.8);
+    assert.equal(sc.state, 'run', `${name}: still running`);
+    assert.ok(sc.holdT == null, `${name}: not holding`);
+    ({ sc, rig, z } = at());
+    held(rig, z);
+    rig.runTo(z + 0.6);
+    if (name === 'long jump') inStep(sc.jump.t0 - z, settle, 'takes off once settled');
+    else if (name === 'pole vault') inStep(sc.holdT - z, settle, 'plants once settled');
+    else near(sc.holdT - z, 0.11, 1e-6, 'the hold counts from the press');
   }
 });
 
@@ -466,13 +489,13 @@ test('#22 strides: the same taps give the same hits, misses and race time as bef
     assert.equal(r.misses, 3);
     near(r.mark, mark, 1e-9, `${seed} race time`);
   }
-  const { glide, runway } = CONFIG.longJump;
-  Object.assign(CONFIG.longJump, { glide: 0, runway: 45 }); // master's run-up: no glide before the zone, a 45 m runway
+  const { zoneDistance, runway } = CONFIG.longJump;
+  Object.assign(CONFIG.longJump, { zoneDistance: 12, runway: 45 }); // master's run-up: a 45 m runway and a 12 m zone
   let lj;
   try {
     lj = await runUpLJ('ghost-lj');
   } finally {
-    Object.assign(CONFIG.longJump, { glide, runway });
+    Object.assign(CONFIG.longJump, { zoneDistance, runway });
   }
   assert.deepEqual(lj.results, [...Array(8).fill(H), M, ...Array(5).fill(H)]);
   near(lj.v, 11.466666082000167, 1e-9, 'long jump speed into the zone');

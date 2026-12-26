@@ -374,38 +374,47 @@ export const CONFIG = {
    * with per-athlete cadence drawn from a range. Tune difficulty here.
    */
   /**
-   * JAVELIN, from footage of the original (see javelinRules.js). The foul line
+   * JAVELIN: the original's (see javelinRules.js). The foul line
    * is at world x = 0; the run-up uses the 100m's targets and runner physics.
    */
   javelin: {
     rounds: 3, // throws; your best counts
-    runway: 58, // m from the start to the foul line: 33 m of strides before the glide and the zone, as in the long jump
-    zoneDistance: 20, // m before the line: orange pads, strides stop, press and hold both to draw the javelin back
+    runway: 68, // m from the start to the foul line: 33 m of strides before the glide and the zone, as in the long jump
+    zoneDistance: 30, // m before the line: orange pads, strides stop, press and hold both to draw the javelin back
     glide: 5, // m before the zone: the targets go, taps do nothing, your speed holds (0 = none)
-    // Runway edge stripes, in m before the line (as in the original: yellow, then red).
+    // Runway edge stripes, in m before the line (as in the original: yellow, orange, then red).
     runwayZones: [
-      { from: 20, to: 10, color: '#ffd21f' },
+      { from: 30, to: 20, color: '#ffd21f' },
+      { from: 20, to: 10, color: '#ff8a1c' },
       { from: 10, to: 0.1, color: '#e8281e' },
     ],
     blink: { period: 0.6, on: 0.3 }, // s: the orange pads blink until you press
     chordWindow: 0.12, // s: not used: both thumbs down counts however far apart they landed (core/thumbs.js)
-    // Held: the javelin's angle climbs from `start` at `rate` deg/s, up to `max`.
-    // The best release angle is `best`; efficiency falls to 0 at `spread` deg off it.
-    angle: { start: 8, rate: 22, max: 78, best: 36, spread: 42 },
     // s after the hold starts: a thumb that comes up this soon and is down again inside it doesn't throw
     // (the thumb from your last stride gripping again). Up for good: thrown when it came up.
     regrip: 0.3,
-    // Distance before the angle and the gap: base + perMps * (speed - vRef), in m.
-    distance: { base: 89, perMps: 8, vRef: 11 },
+    // THE THROW ITSELF: the original's physics (events/javelinRules.js has the whole story), in m, s and
+    // m/s, stepped every `tick` s. Every number is the original's, taken from it.
+    tick: 1 / 32,
+    metre: 1.3515625, // m of running to a metre of throw: the field is drawn that much bigger
+    // Held: where the nose will point climbs from 0 at `rate` deg/s to `turn`, then starts again. The
+    // spark shows it: up the javelin to the tip (half of `turn`, 1.07 s) and back.
+    aim: { rate: 42.1875, turn: 90 },
+    // Let go: you run on for `runOn` s and it leaves `time` s after you let go, from where you stopped,
+    // `height` m up, at `angle` deg and `speed` times your running speed.
+    throw: { runOn: 0.46875, time: 0.78125, speed: 3, angle: 45, height: 2 },
+    // gravity: m/s² on its two ends (the nose is heavier). air: 1/s, how hard the air pushes back on each
+    // end's speed across the shaft (more on the tail, so it noses over). spin: how much turning it keeps a tick.
+    flight: { gravity: { nose: 6.6875, tail: 4 }, air: { nose: 0.375, tail: 0.625 }, spin: 0.96484375 },
     javelinLength: 2.6, // m
-    throwTime: 0.22, // s from letting go to the javelin leaving the hand
-    flight: { speed: 1, ppm: 62 }, // flight camera: time scale, px per m
+    view: { speed: 1, ppm: 62 }, // the flight shot: time scale, px per m of throw
     landHold: 2.2, // s showing where it landed before the banner
-    overrun: 0.3, // m past the line still holding: foul
+    overrun: 2, // m past the line, never let go: foul
+    // gap: m behind the line it leaves the hand (negative: a foul). holdErr: s either side of the spark reaching the tip.
     ai: {
-      highschool: { cadence: [1.9, 2.52], gap: [-0.46, 4.52], angleErr: 27 },
-      collegiate: { cadence: [2.7, 3.4], gap: [-0.3, 3.0], angleErr: 18 },
-      pro: { cadence: [3.7, 4.5], gap: [-0.1, 1.1], angleErr: 7 },
+      highschool: { cadence: [1.9, 2.52], gap: [-0.46, 4.52], holdErr: 0.8 },
+      collegiate: { cadence: [2.7, 3.4], gap: [-0.3, 3.0], holdErr: 0.55 },
+      pro: { cadence: [3.7, 4.5], gap: [-0.1, 1.1], holdErr: 0.25 },
     },
   },
 

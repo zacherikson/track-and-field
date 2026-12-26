@@ -577,8 +577,9 @@ export function wrapNear(pose, ref) {
 const clamp01 = (k) => Math.max(0, Math.min(1, k));
 
 /**
- * JAVELIN KEYFRAMES, traced frame by frame from footage of the original (our
- * own stick figure, not its art). The near arm (0) holds the javelin.
+ * JAVELIN KEYFRAMES, from the original (our own stick figure, not its art).
+ * The near arm (0) holds the javelin. The throw itself is javelinPose, below;
+ * brace, release and follow are the home screen's shorter one (scenes/home/skits.js).
  *   carryArms  running: javelin over the shoulder, level at head height,
  *              throwing hand by the ear, the other arm pumping
  *   withdraw   holding both: throwing arm drawn straight back at shoulder
@@ -592,7 +593,7 @@ const clamp01 = (k) => Math.max(0, Math.min(1, k));
  *              the line, as in the original)
  */
 export const JAVELIN_POSES = {
-  carryArms: [{ upper: 1.95, fore: -2.25 }, { upper: 0.2, fore: 1.3 }],
+  carryArms: [{ upper: 1.95, fore: 4.033 }, { upper: 0.2, fore: 1.3 }], // (the forearm past PI: from here the arm goes back over the top)
   withdrawArms: [{ upper: -1.72, fore: -1.78 }, { upper: 1.35, fore: 2.25 }],
   brace: {
     hipX: 0, hipY: -0.47, lean: -0.38,
@@ -608,6 +609,71 @@ export const JAVELIN_POSES = {
     hipX: 0.12, hipY: -0.42, lean: 0.95,
     legs: [{ ...legIK(0.12, -0.42, 0.4, 0), toe: 0 }, { thigh: -0.9, shin: -1.7, toe: 0.4 }],
     arms: [{ upper: 1.05, fore: 0.7 }, { upper: -1.0, fore: -0.6 }],
+  },
+};
+
+/**
+ * THE JAVELIN THROW, measured from the original's own frames.
+ *   hold    drawn back: the throwing arm straight out behind, the other fist up
+ *           in front, bounding on in long low strides (3.9 m each)
+ *   throw   let go: two strides on, leaning back with the front leg kicked out;
+ *           plant it, the arm whips over the top, and you dive after it, flat on
+ *           your face with your heels up; then onto your hands, squat and stand
+ */
+const JV_ARMS = [[4.6, 4.54], [1.0, 2.05]]; // the near arm past PI: it goes back over the top, and forward again the same way
+// One bound, five frames: passing, pushing off, split in the air, reaching, landing. [hipY, near leg, far leg]
+const JV_BOUND = [
+  [-0.49, [0.05, -0.15, 0], [0.55, -0.75, 0.3]],
+  [-0.5, [-0.45, -0.75, 0.5], [0.95, 0.25, 0]],
+  [-0.56, [-0.7, -1.5, 0.8], [0.98, 0.5, 0]],
+  [-0.54, [-0.35, -1.6, 0.8], [0.75, 0.35, 0]],
+  [-0.49, [0.1, -1.3, 0.6], [0.42, 0.05, 0]],
+];
+const JV_HOLD = [...JV_BOUND, ...JV_BOUND.map(([y, a, b]) => [y, b, a])].map(([y, a, b]) => J(0, y, -0.06, a, b, ...JV_ARMS));
+const JV_STEP = 0.78125; // m of running a frame
+// From letting go, every 0.0977 s: the javelin's away on the eighth.
+const JV_THROW = [
+  J(0, -0.44, -0.1, [0.2, -0.45, 0.1], [0.8, -0.2, 0], [4.93, 4.83], [0.9, 1.9]),
+  J(0, -0.49, -0.12, [0.05, -0.12, 0], [0.75, 0.05, 0], [4.93, 4.78], [1.2, 2.3]),
+  J(0, -0.46, -0.3, [-0.2, -0.55, 0.4], [1.2, 1.0, -0.2], [5.03, 4.83], [1.35, 2.5]),
+  J(0, -0.42, -0.32, [-0.5, -1.2, 0.7], [1.08, 0.85, -0.2], [4.98, 4.83], [1.5, 2.8]),
+  J(0.02, -0.37, -0.3, [-0.75, -1.4, 0.9], [0.95, 0.72, 0], [4.98, 4.86], [1.4, 2.2]),
+  J(0.08, -0.37, 0.05, [-0.6, -1.45, 1.0], [0.85, 0.4, 0], [4.78, 5.23], [0.4, 1.1]),
+  J(0.12, -0.38, 0.45, [-0.4, -1.5, 1.1], [0.75, 0.15, 0], [3.58, 4.28], [-0.1, 0.4]),
+  J(0.14, -0.38, 0.42, [-0.4, -1.55, 1.2], [0.7, 0.1, 0], [3.18, 3.16], [-0.3, -0.5]),
+];
+const JV_FALL = [
+  J(0.18, -0.42, 0.95, [-0.5, -1.35, 1.0], [0.1, -0.6, 0.6], [2.38, 2.28], [-1.5, -1.4]),
+  J(0.22, -0.42, 1.45, [-0.6, -1.0, 1.0], [-1.1, -1.65, 1.0], [1.38, 1.18], [-1.75, -1.75]),
+  J(0.25, -0.34, 1.8, [-0.8, -1.1, 1.0], [-1.2, -1.85, 1.0], [0.88, 0.58], [-2.2, -2.3]),
+  J(0.27, -0.24, 1.95, [-1.0, -1.2, 1.0], [-1.35, -2.1, 1.0], [1.18, 1.38], [-2.7, -2.8]),
+  J(0.28, -0.17, 1.9, [-1.45, -1.8, 1.0], [-1.5, -2.4, 1.0], [1.38, 1.48], [-3.6, -4.0]),
+  J(0.3, -0.09, 1.66, [-1.7, -2.1, 1.0], [-1.6, -2.4, 1.0], [1.63, 1.58], [-4.5, -4.6]),
+  J(0.3, -0.07, 1.57, [-1.5, -1.75, 1.2], [-1.45, -1.9, 1.2], [1.68, 1.58], [-4.6, -4.7]),
+];
+const JV_UP = LJ_GETUP.map((p) => ({ ...p, arms: [p.arms[0], { upper: p.arms[1].upper - 2 * Math.PI, fore: p.arms[1].fore - 2 * Math.PI }] })); // the far arm carries on round
+const jvStep = 0.09765625;
+const jvThrown = jvStep * JV_THROW.length;
+const jvDown = jvThrown + jvStep * JV_FALL.length;
+const jvUp = jvDown + 0.12 * JV_UP.length;
+export const javelinPose = {
+  /** Holding, `m` m of running since you pressed, from the run (`from`). */
+  hold(from, m) {
+    const p = Math.max(0, m) / JV_STEP;
+    const i = Math.floor(p);
+    const bound = lerpPose(JV_HOLD[i % 10], JV_HOLD[(i + 1) % 10], p - i);
+    const k = Math.min(1, p / 3);
+    return k < 1 ? lerpPose(from, bound, k * k * (3 - 2 * k)) : bound;
+  },
+  /** `t` s after letting go, from the pose you were in (`from`). */
+  throw(from, t) {
+    if (t >= jvUp) return { ...POSES.stand, hipX: 0.28 };
+    return sampleTrack([
+      [0, from],
+      ...JV_THROW.map((p, i) => [jvStep * (i + 1), p]),
+      ...JV_FALL.map((p, i) => [jvThrown + jvStep * (i + 1), p]),
+      ...JV_UP.map((p, i) => [jvDown + 0.12 * (i + 1), p]),
+    ], t);
   },
 };
 

@@ -12,7 +12,7 @@ import { StrideTargets } from '../src/events/strideTargets.js';
 import { ButtonSet, HurdleRun, HurdleAI, hurdlePositions, stepHurdles } from '../src/events/hurdleRules.js';
 import { jumpMark, rivalJump } from '../src/events/longJumpRules.js';
 import { vaultWith, rivalVault, plantX, zoneX } from '../src/events/poleVaultRules.js';
-import { throwMark, rivalThrow } from '../src/events/javelinRules.js';
+import { throwMark, rivalThrow, tipTime } from '../src/events/javelinRules.js';
 import { Exchange, exchangeSpot, LEG } from '../src/events/relayRules.js';
 import { runUpSpeed } from '../src/events/runUpRules.js';
 import { Bike, BikeAI, buildCourse, gearFor, idealThrow } from '../src/events/cyclingRules.js';
@@ -376,27 +376,27 @@ for (const level of LEVELS) {
 const JV = CONFIG.javelin;
 /** Speed arriving at the line after a run-up tapping at `rate` (or driven by `level`'s AI). */
 function jvRunUp(rate, level = null) {
-  return runUpSpeed({ from: -JV.runway, line: 0, end: -1, zoneDistance: JV.zoneDistance, glide: JV.glide, level, rate });
+  return runUpSpeed({ from: -JV.runway, line: 0, end: -6, zoneDistance: JV.zoneDistance, glide: JV.glide, level, rate });
 }
-/** A player letting go `aim` s before the line (timing error sd `sd`), angle off by sd `asd` deg. */
-function jvPlayer(rate, aim, sd, asd) {
+/** A player whose throw leaves the hand `aim` s of running before the line (timing error sd `sd`), let go `hsd` s (sd) off the spark reaching the tip. */
+function jvPlayer(rate, aim, sd, hsd) {
   const v = jvRunUp(rate);
   const throws = Array.from({ length: JV.rounds }, () => {
     const gap = v * gauss(aim, sd);
     if (gap < 0) return null;
-    return throwMark({ releaseX: -gap, v, deg: JV.angle.best + gauss(0, asd) }, JV);
+    return throwMark({ releaseX: -gap, v, held: tipTime(JV) + gauss(0, hsd) }, JV);
   });
   const ok = throws.filter((j) => j != null);
   return { v, best: ok.length ? Math.max(...ok) : 0, fouls: throws.length - ok.length };
 }
-console.log('\nJAVELIN (best of 3; aim = how early you let go, ±sd timing; angle ±deg; world record 104.80)');
-for (const [label, rate, aim, sd, asd] of [
-  ['casual   3.0/s, aim 0.12s ±0.08, angle ±12°', 3.0, 0.12, 0.08, 12],
-  ['good     3.7/s, aim 0.07s ±0.05, angle ±7°', 3.7, 0.07, 0.05, 7],
-  ['expert   4.7/s, aim 0.04s ±0.03, angle ±4°', 4.7, 0.04, 0.03, 4],
-  ['perfect  5.2/s, aim 0.02s ±0.01, angle ±1°', 5.2, 0.02, 0.01, 1],
+console.log('\nJAVELIN (best of 3; aim = how early it leaves your hand, ±sd timing; spark ±s = let go off the tip)');
+for (const [label, rate, aim, sd, hsd] of [
+  ['casual   3.0/s, aim 0.12s ±0.08, spark ±0.2s', 3.0, 0.12, 0.08, 0.2],
+  ['good     3.7/s, aim 0.07s ±0.05, spark ±0.12s', 3.7, 0.07, 0.05, 0.12],
+  ['expert   4.7/s, aim 0.04s ±0.03, spark ±0.07s', 4.7, 0.04, 0.03, 0.07],
+  ['perfect  5.2/s, aim 0.02s ±0.01, spark ±0.02s', 5.2, 0.02, 0.01, 0.02],
 ]) {
-  const res = Array.from({ length: 200 }, () => jvPlayer(rate, aim, sd, asd));
+  const res = Array.from({ length: 200 }, () => jvPlayer(rate, aim, sd, hsd));
   const bests = res.filter((r) => r.best > 0).map((r) => r.best);
   const avg = bests.reduce((a, b) => a + b, 0) / bests.length;
   const v = res.reduce((a, r) => a + r.v, 0) / res.length;

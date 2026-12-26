@@ -102,7 +102,7 @@ test('every board: a mark shaped right and inside what\'s possible', () => {
   for (const [id, m] of [['longjump', 14], ['polevault', 9.5], ['javelin', 140], ['hurdles110', 9], ['tournament', 9000], ['longjump', 0], ['sprint100', 6.5]]) assert.equal(code(() => checkMark(id, m)), 'implausible', `${id} ${m}`);
   for (const id of ['teamtournament', 'nope', '__proto__', null]) assert.equal(code(() => checkMark(id, 1)), 'bad-board', String(id));
   // The simulator's perfect player, and the boards' best marks so far, all pass.
-  for (const [id, m] of [['hurdles110', 11.25], ['longjump', 10.53], ['polevault', 7.4], ['javelin', 100.5], ['tournament', 6008]]) assert.equal(checkMark(id, m).mark, m);
+  for (const [id, m] of [['hurdles110', 11.25], ['longjump', 10.53], ['polevault', 7.4], ['javelin', 104.5], ['tournament', 6008]]) assert.equal(checkMark(id, m).mark, m);
 });
 
 test('a frame-by-frame recording: its event, its mark, frames as text', () => {
@@ -156,22 +156,22 @@ test('posting: a field event with its recording, points with none; refusals leav
   const s = server();
   await s.name('Kai');
   const trace = { v: 1, kind: 'trace', ev: 'javelin', mark: 84.7, props: 3, f: '0,1,2,3' };
-  assert.equal((await s.call({ board: 'javelin', mark: 84.7, ghost: trace })).improved, true);
-  assert.deepEqual(await s.read('leaderboards/javelin/runs/u1').then((d) => [d.mark, d.traced, 'ghost' in d]), [84.7, true, false]);
-  assert.deepEqual(await s.read('ghosts/javelin/runs/u1').then((d) => [d.mark, d.ghost.f, d.ghost.ev]), [84.7, '0,1,2,3', 'javelin']);
-  assert.equal((await s.call({ board: 'javelin', mark: 80 })).improved, false, 'higher is better');
+  assert.equal((await s.call({ board: 'javelinv2', mark: 84.7, ghost: trace })).improved, true);
+  assert.deepEqual(await s.read('leaderboards/javelinv2/runs/u1').then((d) => [d.mark, d.traced, 'ghost' in d]), [84.7, true, false]);
+  assert.deepEqual(await s.read('ghosts/javelinv2/runs/u1').then((d) => [d.mark, d.ghost.f, d.ghost.ev]), [84.7, '0,1,2,3', 'javelin']);
+  assert.equal((await s.call({ board: 'javelinv2', mark: 80 })).improved, false, 'higher is better');
   assert.equal((await s.call({ board: 'tournament', mark: 5100 })).improved, true);
   for (const [body, status, error] of [
-    [{ board: 'javelin', mark: 140 }, 409, 'implausible'],
-    [{ board: 'javelin', mark: 90.123 }, 409, 'bad-mark'],
-    [{ board: 'javelin', mark: 90, ghost: { ...trace, mark: 84.7 } }, 409, 'bad-ghost'],
+    [{ board: 'javelinv2', mark: 140 }, 409, 'implausible'],
+    [{ board: 'javelinv2', mark: 90.123 }, 409, 'bad-mark'],
+    [{ board: 'javelinv2', mark: 90, ghost: { ...trace, mark: 84.7 } }, 409, 'bad-ghost'],
     [{ board: 'nope', mark: 1 }, 400, 'bad-board'],
     [{ board: 'sprint100', mark: roundMark(BOARDS.sprint100, run().mark - 0.3), ghost: run() }, 409, 'replay'],
   ]) {
     const r = await s.call(body);
     assert.deepEqual([r.status, r.error], [status, error], JSON.stringify(body).slice(0, 60));
   }
-  assert.equal((await s.read('leaderboards/javelin/runs/u1')).mark, 84.7);
+  assert.equal((await s.read('leaderboards/javelinv2/runs/u1')).mark, 84.7);
   assert.equal((await s.call({ board: 'tournament', mark: 5100 }, 'guest')).status, 403, 'the boards need an account');
 });
 

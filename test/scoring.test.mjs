@@ -6,9 +6,9 @@ import { points } from '../src/events/scoring.js';
 const EVENTS = ['sprint100', 'hurdles110', 'longjump', 'polevault', 'javelin'];
 // tools/simulate.mjs's players: the same skill in every event.
 const TIERS = {
-  casual: { sprint100: 9.6, hurdles110: 14.4, longjump: 7.05, polevault: 5.35, javelin: 87.5 },
+  casual: { sprint100: 9.6, hurdles110: 14.4, longjump: 7.05, polevault: 5.35, javelin: 86.5 },
   good: { sprint100: 9.1, hurdles110: 12.5, longjump: 8.25, polevault: 6.15, javelin: 92 },
-  perfect: { sprint100: 8.55, hurdles110: 11.45, longjump: 9.75, polevault: 6.9, javelin: 99.5 },
+  perfect: { sprint100: 8.55, hurdles110: 11.45, longjump: 9.75, polevault: 6.9, javelin: 104.5 },
 };
 
 test('the same skill scores the same in every event', () => {

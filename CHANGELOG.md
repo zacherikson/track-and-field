@@ -6,6 +6,41 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.28.0 — The original's javelin
+The javelin is thrown, flies and scores the way Playman Summer Games 3's does (our
+own code, built from its rules). For the same speed and hold it gives the original's
+mark to the centimetre, checked against a separate model.
+- **A spark is your aim:** hold both and it runs up the javelin, tail to tip in
+  1.07 s, and back. Let go as it reaches the tip. It used to be the javelin's angle
+  (best 36°, 22° a second); now the javelin sits still in your hand.
+- **You run on for 0.47 s after letting go,** and it leaves your hand where you stop
+  (about 5.5 m on). Past the line by then is a foul. You used to stop dead where you
+  let go. Never letting go is a foul 2 m past the line (was 0.3).
+- **The javelin really flies:** always thrown at 45° and 3 times your running speed.
+  Your timing sets where its nose points, the air pushes on its two ends, and it
+  noses over into the ground. It was a sum: 89 m + 8 per m/s, less for the angle.
+- **Speed counts for more, timing for less:** about 15 m a m/s at full speed (was 8).
+  0.3 s off the tip costs a good throw about 1 m early and 4 m late.
+- **The throw zone is 30 m** (was 20), so there's time to hold, on a 68 m runway (was
+  58): the same strides. Its stripes are yellow, orange and red, 10 m each.
+- **The field is drawn 1.35 times bigger,** as in the original: 10 cm short of the
+  line costs 7 cm. A good throw is in the air for about 5.5 s; ▶▶ still skips it.
+- **Animation** from the original's frames, on our stick figure: bounding on with the
+  arm straight back, leaning back into the plant, then diving after it onto your face
+  (`stickFigure.js` `javelinPose`).
+- **Marks** (tools/simulate.mjs): casual 87.5 → 86.5 m, good 92 → 92, expert 97.5 → 102,
+  perfect 99.5 → 104.5 m.
+- **Points and contract standards** follow: points 0 / 650 / 900 / 1100 / 1200 at
+  7 / 86.5 / 92 / 102 / 104.5 m; standards 79 → 71, 90 → 88.5, 97 → 99.5 m.
+- **Rivals** (`javelin.ai`): `angleErr` 27 / 18 / 7° is now `holdErr` 0.8 / 0.55 /
+  0.25 s, and they win about as often. Winners' medians 79.5 → 71.0,
+  90.1 → 88.6, 96.7 → 99.6 m.
+- **A new board** (`javelinv2`), online, on your phone and for ghosts. The old marks
+  are kept, unread, and phones on an old version can't post to it. The server takes
+  marks up to 136 m (was 112): 14 m/s, faster than anyone runs, throws 133.6.
+- **Kept ours:** the 5 m glide, the 33 m of strides (the original's are 40) and the
+  0.3 s to grip again.
+
 ## 1.27.0 — The original's long jump
 The long jump flies, scores and moves the way Playman Summer Games 3's does (our
 own code, built from its rules). Same controls. For the same speed and timing it

@@ -12,7 +12,7 @@ import { GREEN, ORANGE, drawPad, drawNumberButton, drawX } from '../render/pads.
  * Icons (drawIcon): 'tap' a green target, 'both' the two orange pads, 'hold'
  * them held, 'letgo' them let go, 'wrong' the red ✕, 'nums' the hurdles'
  * 1 2 3, 'blue' the relay's button (with `label`), 'spark' the pole's spark,
- * 'gears' the shifters, 'angle' the javelin's angle, `badge` (a few
+ * 'gears' the shifters, `badge` (a few
  * characters: ×3) or `symbol` (a core/icons.js icon) on a small plate.
  */
 export const HOW_TO = {
@@ -80,9 +80,9 @@ export const HOW_TO = {
     steps: [
       { badge: '×3', text: 'Three throws. Your best counts.' },
       { icon: 'tap', text: 'Tap the green targets to run up.' },
-      { icon: 'hold', text: 'Near the line the pads turn orange: press and hold both. The javelin’s tip rises.' },
-      { icon: 'angle', text: 'Let go to throw. The best angle is about 36°.' },
-      { icon: 'wrong', text: 'Let go close to the line, but not past it: that’s a foul.' },
+      { icon: 'hold', text: 'Near the line the pads turn orange: press and hold both. A spark runs up the javelin.' },
+      { icon: 'spark', text: 'Let go as the spark reaches the tip.' },
+      { icon: 'wrong', text: 'You run on for half a second before it leaves your hand. Past the line by then is a foul.' },
     ],
     keys: '← → run · hold Space, let go to throw',
   },
@@ -182,32 +182,6 @@ export function drawIcon(ctx, item, x, y, r) {
       ctx.arc(x + r * 0.3, y + r * 0.23, r * 0.45, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-      return;
-    }
-    case 'angle': {
-      // The ground, the javelin at 36° and the arc between them.
-      const a = (36 * Math.PI) / 180;
-      const ox = x - r * 0.85;
-      const oy = y + r * 0.55;
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(ox, oy);
-      ctx.lineTo(ox + r * 1.8, oy);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(ox, oy, r * 0.8, -a, 0);
-      ctx.stroke();
-      ctx.strokeStyle = '#d8f25a';
-      ctx.lineWidth = Math.max(3, r * 0.12);
-      ctx.beginPath();
-      ctx.moveTo(ox, oy);
-      ctx.lineTo(ox + Math.cos(a) * r * 1.9, oy - Math.sin(a) * r * 1.9);
-      ctx.stroke();
-      ctx.restore();
-      text(ctx, '36°', ox + r * 1.25, oy - r * 0.32, { size: Math.round(r * 0.36), weight: 800, color: '#fff' });
       return;
     }
   }

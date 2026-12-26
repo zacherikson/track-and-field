@@ -4,12 +4,12 @@ import { Camera } from '../core/camera.js';
 import { clamp, rand, shuffle } from '../core/math.js';
 import { text, roundRect } from '../core/ui.js';
 import { player as chosenPlayer, rivals as rivalRoster, heightOf, REFEREE } from '../athletes/roster.js';
-import { drawFigure, lerpPose, sampleTrack, handPos, JAVELIN_POSES, POSES } from '../athletes/stickFigure.js';
+import { drawFigure, lerpPose, handPos, javelinPose, JAVELIN_POSES, POSES } from '../athletes/stickFigure.js';
 import { RunUp } from './runUp.js';
 import { Thumbs } from '../core/thumbs.js';
 import { runUpSpeed, runUpPose } from './runUpRules.js';
 import { liveRandom } from '../core/random.js';
-import { angleAt, flightRange, rivalThrow } from './javelinRules.js';
+import { sparkAt, tipTime, flightPath, rivalThrow } from './javelinRules.js';
 import { JavelinRenderer, drawJavelin } from '../render/javelinField.js';
 import { worldRecord } from '../online/worldRecords.js';
 import { getDifficulty, hasRivals } from '../core/storage.js';
@@ -24,25 +24,22 @@ import * as audio from '../core/audio.js';
 const LEFT_KEYS = ['ArrowLeft', 'KeyA', 'KeyZ', 'KeyF'];
 const RIGHT_KEYS = ['ArrowRight', 'KeyD', 'KeyX', 'KeyJ'];
 const BOTH_KEYS = ['Space', 'ArrowUp'];
-const G = 9.81;
 const DEG = Math.PI / 180;
-const RELEASE_H = 2.1; // m: the javelin leaves the hand this high
 const FIG_H = CONFIG.figure.height;
 // Ghost frames keep the javelin (registry traceProps = 3): its middle (x, y in
 // m from where the figure stands) and its angle.
 
 /**
- * Javelin, from footage of the original (rules in javelinRules.js):
+ * Javelin, the original's (rules and physics in javelinRules.js):
  * - Three throws; your best counts against five rivals' best.
  * - Run-up: the 100m's green targets, javelin over the shoulder.
  * - `zoneDistance` before the foul line the pads turn orange and blink:
  *   strides stop and you carry your speed.
- * - Press and HOLD both: the javelin is drawn back and its tip rises (sparks
- *   gather at its tail) while you keep running (crossover steps). LET GO to
- *   throw: block, arm over the top, fold forward over the front leg. You stop
- *   dead where you let go, as in the original: no running on past the line.
- * - Too early and you waste the gap to the line; reach the line still holding,
- *   or let go past it: FOUL.
+ * - Press and HOLD both: the javelin is drawn back while you bound on, and a
+ *   spark runs up it, tail to tip, and back. LET GO as it reaches the tip: you
+ *   run on for half a second (`throw.runOn`), plant, and throw yourself after it.
+ * - Too early and you waste the gap to the line; if the run on takes you over
+ *   it, or you never let go: FOUL.
  * - The camera follows the javelin up over the stands and back down until it
  *   sticks in the grass; a line marks the spot with the distance. The ▶▶
  *   button skips straight to the landing. Tap to go on.
@@ -115,7 +112,7 @@ export class Javelin {
     this.thumbs.reset();
     this.holdT = null; // both thumbs down: drawing the javelin back
     this.liftT = null; // a lift too soon after the hold started: a throw then, unless you grip again (see lift)
-    this.shot = null; // after letting go: { t0, x0, v, deg, range, foul, vx, vy, T, outT }
+    this.shot = null; // after letting go: { t0, x0, v, held, deg, path, foul, runT, outT, T }
     this.flightT = null; // when the flight shot started
     this.landT = null;
     this.mark = null; // { mark } or { foul: true }
@@ -208,24 +205,15 @@ export class Javelin {
     if (this.runUp.stride(side, t) === 'hit' && this.state === 'ready') this.setState('run');
   }
 
-  /** Let go: the throw, at the angle you've reached, from where you are. */
+  /** Let go: you run on for `throw.runOn` s, and the javelin leaves your hand from there. */
   letGo(t) {
     const r = this.runner;
     const cfg = this.cfg;
-    const deg = angleAt(t - this.holdT, cfg.angle);
-    const range = flightRange(r.v, deg, cfg);
-    // The flight: from the hand at RELEASE_H, launched at `deg`, landing `range` m on.
-    const th = deg * DEG;
-    const s2 = (G * range * range) / (2 * Math.cos(th) ** 2 * (RELEASE_H + range * Math.tan(th)));
-    const sp = Math.sqrt(Math.max(1, s2));
-    const vx = sp * Math.cos(th);
-    const vy = sp * Math.sin(th);
-    this.shot = { t0: t, x0: r.x, v: r.v, deg, range, foul: r.x > 0, vx, vy, T: range / vx, outT: t + cfg.throwTime };
+    const held = t - this.holdT;
+    const x0 = r.x + r.v * (t - this.now + cfg.throw.runOn); // where you'll stop, however late in this step (or before it) you let go
+    const path = flightPath({ releaseX: x0, v: r.v, held }, cfg);
+    this.shot = { t0: t, x0, v: r.v, held, deg: path.deg, path, foul: path.mark == null, runT: t + cfg.throw.runOn, outT: t + cfg.throw.time, T: path.time };
     this.stats.topSpeed = Math.max(this.stats.topSpeed, r.v);
-    // Stop dead where you let go (as in the original): the throw is a block,
-    // not a run on past the line, which would be a foul.
-    r.v = 0;
-    r.finished = true;
     for (let i = 0; i < 18; i++) this.spark(t, 1);
     navigator.vibrate?.(25);
     this.setState('throw');
@@ -240,12 +228,18 @@ export class Javelin {
     if (this.state === 'ready' || this.state === 'run' || this.state === 'overrun' || this.state === 'throw') {
       r.update(dt, t);
     }
+    if (this.state === 'throw' && !r.finished && end >= this.shot.runT) {
+      // Planted: the throw is a block, not a run on past the line.
+      r.x = this.shot.x0;
+      r.v = 0;
+      r.finished = true;
+    }
     if (this.state === 'run') {
       // The glide (no strides, your speed holds), then the throw zone: the pads turn orange and blink.
       this.runUp.approach(-r.x, cfg, t, end);
-      if (this.holdT != null) this.spark(t, Math.min(1, (end - this.holdT) / 1.2));
+      if (this.holdT != null) this.spark(t, 0.4);
       if (r.x > cfg.overrun) {
-        // Reached the line still holding (or never pressed): foul.
+        // Ran through the line still holding (or never pressed): foul.
         this.mark = { foul: true };
         this.stats.topSpeed = Math.max(this.stats.topSpeed, r.v);
         r.finished = true;
@@ -274,33 +268,29 @@ export class Javelin {
     this.camera.follow(r.x, r.v, dt);
   }
 
-  /** Sparkles gathering at the javelin's tail (screen-space offsets, px). */
+  /** Sparkles trailing off the spark on the javelin (screen-space offsets, px). */
   spark(t, k) {
     const n = 1 + Math.round(2 * k);
     for (let i = 0; i < n; i++) {
-      // A streaming trail behind the tail, as in the original.
       this.sparks.push({ x: rand(-6, 10), y: rand(-5, 5), vx: rand(-170, -40) * (0.4 + k), vy: rand(-25, 25) * (0.4 + k), life: rand(0.3, 0.7), r: rand(1.2, 3.4) * (0.7 + 0.8 * k) });
     }
   }
 
-  /** Seconds of javelin flight at time t (the flight shot plays at `flight.speed`). */
+  /** Seconds of javelin flight at time t (the flight shot plays at `view.speed`). */
   flightAge(t) {
     const s = this.shot;
     const early = this.flightT - s.outT;
-    return early + (t - this.flightT) * this.cfg.flight.speed;
+    return early + (t - this.flightT) * this.cfg.view.speed;
   }
 
-  /** Javelin position (m; x from the line, y height) `ta` s after it left the hand. */
+  /** The javelin's tip (m; x from the line, y height) and angle `ta` s after it left the hand. */
   javelinAt(ta) {
-    const s = this.shot;
-    const tt = Math.min(ta, s.T);
-    return { x: s.x0 + 0.3 + s.vx * tt, y: RELEASE_H + s.vy * tt - 0.5 * G * tt * tt, ang: Math.atan2(s.vy - G * tt, s.vx) };
+    return this.shot.path.at(ta);
   }
 
   land(t) {
     const s = this.shot;
-    const mark = s.x0 + s.range; // measured from the foul line
-    this.mark = s.foul ? { foul: true } : { mark };
+    this.mark = s.foul ? { foul: true } : { mark: s.path.mark };
     this.landT = t;
     this.landAng = this.javelinAt(s.T).ang; // stuck at the angle it came down at
     navigator.vibrate?.(30);
@@ -400,11 +390,10 @@ export class Javelin {
 
   // ---------------------------------------------------------------- drawing
 
-  /** The javelin's angle in the hand right now (deg, tip up). */
-  heldAngle() {
-    if (this.shot) return this.shot.deg;
-    if (this.holdT == null) return 0;
-    return angleAt(this.now - this.holdT, this.cfg.angle);
+  /** Where the spark is on the javelin (0 = tail, 1 = tip): it stays where it was when you let go. null: no hold yet. */
+  sparkS() {
+    if (this.holdT == null) return null;
+    return sparkAt(this.shot ? this.shot.held : this.now - this.holdT, this.cfg);
   }
 
   poseFor() {
@@ -420,29 +409,16 @@ export class Javelin {
       case 'run': {
         const p = run();
         if (this.holdT == null) return { ...p, arms: [J.carryArms[0], p.arms[1]] };
-        // Drawing the javelin back while the legs keep running (crossover steps).
-        const k = clamp((now - this.holdT) / 0.25, 0, 1);
-        const carry = { ...p, arms: [J.carryArms[0], p.arms[1]] };
-        const back = { ...p, lean: -0.12, arms: J.withdrawArms };
-        return lerpPose(carry, back, k * k * (3 - 2 * k));
+        // Drawing the javelin back, bounding on.
+        return javelinPose.hold({ ...p, arms: [J.carryArms[0], p.arms[1]] }, r.v * (now - this.holdT));
       }
       case 'overrun':
         return r.v > 2 ? { ...run(), arms: J.withdrawArms } : lerpPose({ ...run(), arms: J.withdrawArms }, POSES.stand, 1 - r.v / 2);
       default: {
-        // Let go: block, arm over the top, fold forward over the front leg, straighten up. All on the spot.
+        // Let go: two strides on, plant, arm over the top, down on your face after it, and up again.
         const s = this.shot;
         if (!s) return POSES.stand;
-        const age = now - s.t0;
-        const T = this.cfg.throwTime;
-        const from = this.lastRunPose ?? { ...run(), arms: J.withdrawArms };
-        return sampleTrack([
-          [0, from],
-          [T * 0.45, J.brace],
-          [T, J.release],
-          [T + 0.16, J.follow],
-          [T + 0.6, J.follow],
-          [T + 1.1, { ...POSES.stand, hipX: J.follow.hipX }],
-        ], age);
+        return javelinPose.throw(this.lastRunPose ?? { ...run(), arms: J.withdrawArms }, now - s.t0);
       }
     }
   }
@@ -472,15 +448,20 @@ export class Javelin {
       const c = { x: hand.x + Math.cos(ang) * len * 0.1, y: hand.y - Math.sin(ang) * len * 0.1 };
       drawFigure(ctx, ground.x, groundY, H, pose, this.player.colors);
       drawJavelin(ctx, c.x, c.y, len, ang, Math.max(3, 0.03 * H));
-      this.drawSparks(ctx, { x: c.x - Math.cos(ang) * len * 0.5, y: c.y + Math.sin(ang) * len * 0.5 });
+      const u = this.sparkS();
+      if (u != null) {
+        const at = { x: c.x + Math.cos(ang) * len * (u - 0.5), y: c.y - Math.sin(ang) * len * (u - 0.5) };
+        this.drawSparks(ctx, at);
+        this.drawSpark(ctx, at, H);
+      }
       jav = { ...c, ang };
     } else {
       const j = this.javelinAt(this.now - s.outT);
       const p = tr.toScreen(this.camera, view, j.x, 1);
+      const c = { x: p.x - (Math.cos(j.ang) * len) / 2, y: p.y + 4 - j.y * pxPerM + (Math.sin(j.ang) * len) / 2 };
       drawFigure(ctx, ground.x, groundY, H, pose, this.player.colors);
-      drawJavelin(ctx, p.x, p.y + 4 - j.y * pxPerM, len, j.ang, Math.max(3, 0.03 * H));
-      this.drawSparks(ctx, hand);
-      jav = { x: p.x, y: p.y + 4 - j.y * pxPerM, ang: j.ang };
+      drawJavelin(ctx, c.x, c.y, len, j.ang, Math.max(3, 0.03 * H));
+      jav = { ...c, ang: j.ang };
     }
     if (this.state !== 'mark') this.ghost.sample(this.now, this.runner.x, 0, pose, [(jav.x - ground.x) / pxPerM, (jav.y - groundY) / pxPerM, jav.ang]);
     this.drawControls(ctx, view);
@@ -507,15 +488,35 @@ export class Javelin {
     this.ghost.drawFigure(ctx, fig, ground.x, groundY - g.e * pxPerM, H, groundY);
   }
 
-  /** The javelin's angle on screen while in the hand: level when carried, the held angle when drawn back, over the top at the release. */
+  /** The javelin's angle on screen while in the hand (rad): level when carried, 20° drawn back, 40° through the throw. The spark is the aim, not this. */
   javelinHandAngle() {
+    if (this.holdT == null) return 0;
     const s = this.shot;
-    const held = this.heldAngle() * DEG;
-    if (!s) {
-      if (this.holdT == null) return 0;
-      return held * clamp((this.now - this.holdT) / 0.25, 0, 1);
+    const back = 20 * clamp(((s ? s.t0 : this.now) - this.holdT) / 0.12, 0, 1);
+    return (s ? back + (40 - back) * clamp((this.now - s.t0) / 0.4, 0, 1) : back) * DEG;
+  }
+
+  /** The spark on the javelin: a glowing star. It stops where it was as you let go. */
+  drawSpark(ctx, at, H) {
+    const r = H * (this.shot ? 0.09 : 0.075) * (1 + 0.15 * Math.sin(this.now * 45));
+    const g = ctx.createRadialGradient(at.x, at.y, 0, at.x, at.y, r * 1.6);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.35, '#fff27a');
+    g.addColorStop(1, 'rgba(255,190,40,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, r * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(1.5, r * 0.16);
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 4 + this.now * 6;
+      const k = i % 2 ? 0.8 : 1.4;
+      ctx.moveTo(at.x - Math.cos(a) * r * k, at.y - Math.sin(a) * r * k);
+      ctx.lineTo(at.x + Math.cos(a) * r * k, at.y + Math.sin(a) * r * k);
     }
-    return held;
+    ctx.stroke();
   }
 
   drawSparks(ctx, at) {
@@ -547,15 +548,17 @@ export class Javelin {
     const s = this.shot;
     const landed = this.state !== 'flight';
     const j = this.javelinAt(landed ? s.T : this.flightAge(this.now));
-    const cam = { x: j.x, ppm: this.cfg.flight.ppm };
+    const x = j.x / this.cfg.metre; // in m of throw, as the boards are
+    const cam = { x, ppm: this.cfg.view.ppm };
     const tr = this.track;
-    tr.drawFlight(ctx, view, cam, j.x, j.y);
-    const len = this.cfg.javelinLength * this.cfg.flight.ppm;
+    const up = j.y / 2; // it climbs over 30 m: drawn at half height, to keep the stands in the shot
+    tr.drawFlight(ctx, view, cam, x, up);
+    const len = this.cfg.javelinLength * this.cfg.view.ppm;
     // The javelin's tip is at (tipX, tipY) on screen; it comes down into the field at landY.
     const landY = tr.flightGround(view, 0) + 55;
     const tipX = view.w * 0.45;
     let ang = j.ang;
-    let tipY = landY - j.y * 16;
+    let tipY = landY - up * 16;
     const age = landed ? this.now - this.landT : 0;
     if (landed) {
       ang = this.landAng + Math.sin(age * 30) * Math.exp(-age * 5) * 0.06; // quivering in the grass
@@ -578,7 +581,7 @@ export class Javelin {
     }
     if (!landed) this.drawSkipButton(ctx);
     this.drawHUD(ctx, view);
-    if (!landed) text(ctx, `${Math.max(0, j.x).toFixed(1)} m`, view.w / 2, 40 + view.safe.t, { size: 30, color: '#fff', shadow: true });
+    if (!landed) text(ctx, `${Math.max(0, x).toFixed(1)} m`, view.w / 2, 40 + view.safe.t, { size: 30, color: '#fff', shadow: true });
     if (this.state === 'mark') this.drawMark(ctx, view);
   }
 
@@ -741,9 +744,14 @@ export class Javelin {
     else text(ctx, `${m.mark.toFixed(2)} m`, cx, 150, { size: 60, color: '#fff', shadow: true });
     const s = this.shot;
     let detail;
-    if (!s) detail = 'reached the line without letting go';
-    else if (s.foul) detail = `let go ${(s.x0 * 100).toFixed(0)} cm past the line`;
-    else detail = `let go ${(-s.x0 * 100).toFixed(0)} cm before the line · angle ${s.deg.toFixed(0)}° · ${(s.v * 3.6).toFixed(0)} km/h`;
+    if (!s) detail = 'ran through the line without letting go';
+    else if (s.x0 > 0) detail = `thrown from ${s.x0.toFixed(1)} m past the line: let go sooner, you run on a little`;
+    else if (s.foul) detail = 'came down short of the line';
+    else {
+      const off = s.held - tipTime(this.cfg); // s after the spark reached the tip
+      const when = Math.abs(off) < 0.05 ? 'at the tip' : `${Math.abs(off).toFixed(2)} s ${off < 0 ? 'before' : 'after'} the tip`;
+      detail = `thrown ${(-s.x0).toFixed(1)} m before the line · spark ${when} · ${(s.v * 3.6).toFixed(0)} km/h`;
+    }
     text(ctx, detail, cx, 192, { size: 14, weight: 500, color: 'rgba(255,255,255,0.75)', maxWidth: w - 30 });
     const all = [this.player, ...this.rivals].map((a) => ({ a, b: this.best(a) }));
     all.sort((p, q) => (q.b ?? -1) - (p.b ?? -1));

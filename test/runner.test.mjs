@@ -82,8 +82,8 @@ test('a lean is best 6.25 m out, at any speed, and too early is worse than none'
 test("the 100m's board starts over under a new key; its old runs aren't replayed", () => {
   assert.equal(boardKey('sprint100'), 'sprint100v2');
   assert.equal(boardOf('sprint100v2'), 'sprint100');
-  assert.equal(boardKey('javelin'), 'javelin');
-  assert.equal(boardOf('javelin'), 'javelin');
+  assert.equal(boardKey('tournament'), 'tournament');
+  assert.equal(boardOf('tournament'), 'tournament');
   assert.equal(boardKey('polevault'), 'polevaultv3');
   const old = { v: 1, mark: 9, off: 0, step: S, distance: 100, startX: 0, prompt: 20, runner: { ...CONFIG.runner }, dip: { ...CONFIG.dip }, ev: [] };
   assert.equal(isReplayable(old, CONFIG), false);

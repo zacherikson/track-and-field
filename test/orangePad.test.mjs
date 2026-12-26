@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { STEP, LX, RX, down, up, cancel, key, keyup, both, countingCtx } from './helpers/rig.mjs';
 import * as S from './helpers/scenes.mjs';
 import { run100, runUpLJ } from './helpers/strideRuns.mjs';
+import { sparkAt } from '../src/events/javelinRules.js';
 import { CONFIG } from '../src/config.js';
 import { blinkLit } from '../src/render/pads.js';
 import { BrawlControls } from '../src/brawl/controls.js';
@@ -320,25 +321,26 @@ test('#17b javelin: the stride thumb comes up to grip again just after the hold 
   const j = javelin((rig, z) => rig.at(z + 0.1, down(2, RX)).at(z + 0.15, up(1, LX)).at(z + 0.2, down(3, LX)).at(z + 1.3, up(2, RX)).at(z + 1.32, up(3, LX)), { v: 6, before: (rig) => rig.at(rig.time + 0.005, down(1, LX)) });
   near(j.hold, 0.1);
   near(j.letGo, 1.3);
-  near(j.sc.shot.deg, CONFIG.javelin.angle.start + CONFIG.javelin.angle.rate * 1.2, 1e-6, 'angle');
+  near(j.sc.shot.held, 1.2, 1e-6, 'held');
 });
 
 test('#17c javelin: a thumb up inside the re-grip window and not back down: thrown when it came up', () => {
   const j = javelin((rig, z) => both(rig, z + 0.5, 0.1).at(z + 0.62, up(9, LX)), { v: 6 });
   near(j.hold, 0.51, 1e-6);
   near(j.letGo, 0.6, 1e-6);
-  near(j.sc.shot.deg, CONFIG.javelin.angle.start + CONFIG.javelin.angle.rate * 0.09, 1e-6, 'angle');
+  near(j.sc.shot.held, 0.09, 1e-6, 'held');
   withConfig(CONFIG.javelin, { regrip: 0 }, () => {
     const k = javelin((rig, z) => rig.at(z + 0.1, down(2, RX)).at(z + 0.15, up(1, LX)).at(z + 0.2, down(3, LX)).at(z + 1.3, up(2, RX)), { v: 6, before: (rig) => rig.at(rig.time + 0.005, down(1, LX)) });
     near(k.letGo, 0.15, 1e-6, 'regrip 0: the old behaviour');
   });
 });
 
-test('#17d javelin: a phone stall as you let go: thrown at the angle on the screen, not dated back into the hold', () => {
+test('#17d javelin: a phone stall as you let go: thrown with the spark where it was on the screen, not dated back into the hold', () => {
   const { sc, rig, z } = S.javelin({ v: 6 });
   both(rig, z + 0.2, null);
   rig.runTo(z + 1.5);
-  const shown = sc.heldAngle();
+  const shown = rig.time - sc.holdT; // s: where the spark is
+  near(sc.sparkS(), sparkAt(shown, CONFIG.javelin), 1e-9, 'the spark');
   // A 1.2 s stall with both thumbs coming up 0.1 s into it; the loop then moves the sim on only maxFrameDt.
   const wall0 = rig.time;
   rig.input.onTouchEnd({ target: null, timeStamp: (wall0 + 0.1) * 1000, changedTouches: [{ identifier: 1, clientX: LX, clientY: 300 }, { identifier: 2, clientX: RX, clientY: 300 }], preventDefault() {} });
@@ -349,8 +351,27 @@ test('#17d javelin: a phone stall as you let go: thrown at the angle on the scre
     rig.game.time += STEP;
   }
   assert.ok(sc.shot, 'thrown');
-  assert.ok(sc.shot.deg >= shown - 1e-6, `thrown at ${sc.shot.deg}, ${shown} on the screen`);
-  assert.ok(sc.shot.deg < shown + CONFIG.javelin.angle.rate * 0.02, `thrown at ${sc.shot.deg}, ${shown} on the screen`);
+  assert.ok(sc.shot.held >= shown - 1e-6 && sc.shot.held < shown + 0.02, `thrown at ${sc.shot.held} s, ${shown} on the screen`);
+});
+
+test('#17e javelin: you run on after letting go and stop where it leaves your hand; that spot past the line is a foul', () => {
+  const J = CONFIG.javelin;
+  for (const [stopAt, foul] of [[-0.6, false], [0.4, true]]) {
+    const { sc, rig } = S.javelin({ v: 10 });
+    const goX = stopAt - 10 * J.throw.runOn; // where to let go
+    const t = rig.time + (goX - sc.runner.x) / 10;
+    both(rig, t - 1.05, null).at(t, up(1, LX)).at(t, up(2, RX));
+    rig.runUntil(() => sc.state !== 'run', 5);
+    assert.equal(sc.state, 'throw');
+    near(sc.shot.x0, stopAt, 0.011, 'where it leaves the hand');
+    assert.equal(sc.shot.foul, foul);
+    rig.runTo(sc.shot.runT + 0.05);
+    assert.equal(sc.runner.x, sc.shot.x0);
+    assert.equal(sc.runner.v, 0);
+    rig.runUntil(() => sc.state === 'mark', 15);
+    if (foul) assert.deepEqual(sc.mark, { foul: true });
+    else assert.equal(sc.mark.mark, sc.shot.path.mark);
+  }
 });
 
 // ---------------------------------------------------------------- keyboard, cancels

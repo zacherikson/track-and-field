@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import { gearFor, idealThrow } from '../events/cyclingRules.js';
+import { tipTime } from '../events/javelinRules.js';
 
 /**
  * The demos' player (demoScene.js): one bot per event, playing it the way the
@@ -23,7 +24,7 @@ import { gearFor, idealThrow } from '../events/cyclingRules.js';
 const RUN = 0.55; // the demos' speed while the athlete runs (or rides): slow enough to follow each tap
 const SLOW = 0.3; // and their slow motion, for the presses that are all about timing
 const FAST = 1.6; // fast-forward, through the long stretches once their lesson's been shown (the time trial)
-const SLOWISH = 0.4; // for the ones that take a moment (the first set of buttons, the javelin's tip rising, the handover)
+const SLOWISH = 0.4; // for the ones that take a moment (the first set of buttons, the javelin's run on, the handover)
 const STRIDE_RATE = 4.7; // taps/s on the green targets: quick, but a pace a person keeps up
 const jitter = (k) => 1 + (Math.random() * 2 - 1) * k;
 
@@ -227,8 +228,9 @@ const BOTS = {
 
   javelin() {
     const stride = strider();
-    const a = CONFIG.javelin.angle;
-    const holdFor = (a.best - a.start) / a.rate; // s held to reach the best angle
+    const J = CONFIG.javelin;
+    const holdFor = tipTime(J); // s held for the spark to reach the tip
+    const need = holdFor + J.throw.runOn; // and the run on after that
     let held = false;
     let thrown = false;
     return {
@@ -236,12 +238,12 @@ const BOTS = {
         const ru = s.runUp;
         const { L, R } = ru.pads;
         if ((s.state === 'ready' || s.state === 'run') && ru.striding && !ru.gliding) stride(ru.judge, ru.pads, t, dt, pad);
-        // Hold so the best angle comes up a couple of metres short of the line.
-        if (s.state === 'run' && !ru.striding && !held && t > ru.zoneT + 0.25 && -s.runner.x <= s.runner.v * holdFor + 2) {
+        // Hold so the spark reaches the tip with the run on to spare, about a metre short of the line.
+        if (s.state === 'run' && !ru.striding && !held && t > ru.zoneT + 0.25 && -s.runner.x <= s.runner.v * need + 1) {
           both(pad, L.home, R.home, t, null);
           held = true;
         }
-        if (held && !thrown && s.holdT != null && (t + dt >= s.holdT + holdFor || s.runner.x > -0.6)) {
+        if (held && !thrown && s.holdT != null && (t + dt >= s.holdT + holdFor || s.runner.x > -s.runner.v * J.throw.runOn - 0.4)) {
           pad.up('L', t);
           pad.up('R', t + 0.01);
           thrown = true;
@@ -250,11 +252,11 @@ const BOTS = {
       caption(s) {
         const ru = s.runUp;
         if (s.state === 'ready' || (s.state === 'run' && ru.striding)) return { icon: 'tap', text: 'Tap the green targets to run up' };
-        if (s.state === 'run' && s.holdT == null) return { icon: 'hold', text: 'Pads orange: press and hold both. The tip rises' };
-        if (s.state === 'run') return { icon: 'angle', text: 'Let go at about 36°, before the line' };
-        return { icon: 'angle', text: 'Let go before the line, or it’s a foul' };
+        if (s.state === 'run' && s.holdT == null) return { icon: 'hold', text: 'Pads orange: press and hold both. A spark runs up it' };
+        if (s.state === 'run') return { icon: 'spark', text: 'Let go as the spark reaches the tip' };
+        return { icon: 'letgo', text: 'You run on a little: let go in time, or it’s a foul' };
       },
-      slow: (s) => (s.state === 'run' && s.holdT != null ? SLOWISH : runUpSlow(s)), // the tip rising
+      slow: (s) => (s.state === 'run' && s.holdT != null ? SLOW : s.state === 'throw' && s.now < s.shot.outT ? SLOWISH : runUpSlow(s)), // the spark climbing, then the run on to the line
       done: markDone,
     };
   },

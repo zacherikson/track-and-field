@@ -10,6 +10,7 @@ const KEYS = {
   polevault: 'polevaultv3', // the original's vault, rounding and all: about 5% lower than 1.25.0's (v2)
   hurdles110: 'hurdles110v2', // the original's hurdles: its running, rules and 120 m course
   longjump: 'longjumpv2', // the original's long jump: about 5% shorter, and short without the stretch
+  javelin: 'javelinv2', // the original's javelin: it flies, and speed counts for more
 };
 
 export const boardKey = (id) => (Object.hasOwn(KEYS, id) ? KEYS[id] : id);

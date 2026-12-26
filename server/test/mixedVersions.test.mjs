@@ -26,11 +26,10 @@ test('old phone, new server: its hurdles time is refused and nothing is written 
   assert.equal(JSON.stringify([s.paths(), await s.read(OLD)]), before);
 });
 
-test("old phone, new server: every other board still takes its marks", async () => {
+test("old phone, new server: a board that never restarted still takes its marks", async () => {
   const s = await makeServer();
-  for (const [id, mark, props] of [['javelin', 90, 3]]) assert.equal((await oldPost(s, id, mark, trace(mark, id, props))).improved, true, id);
   assert.equal((await oldPost(s, 'tournament', 5100)).improved, true);
-  assert.deepEqual(names(s).filter((p) => p.startsWith('leaderboards')), ['leaderboards/javelin/runs/u1', 'leaderboards/tournament/runs/u1']);
+  assert.deepEqual(names(s).filter((p) => p.startsWith('leaderboards')), ['leaderboards/tournament/runs/u1']);
 });
 
 test('the vault restarts the same way: an old phone is refused, a new vault lands on the new board, the old marks stay', async () => {
@@ -54,6 +53,17 @@ test('the long jump restarts the same way', async () => {
   assert.equal(await p.finish('longjump', 8.91), 'Online leaderboard: #1');
   assert.equal((await s.read('leaderboards/longjumpv2/runs/u1')).mark, 8.91);
   assert.equal((await s.read(was)).mark, 10.3);
+});
+
+test('the javelin restarts the same way', async () => {
+  const s = await makeServer();
+  const was = 'leaderboards/javelin/runs/u1';
+  await s.set(was, { name: 'Kai', mark: 99.2, traced: true, v: 1 });
+  assert.deepEqual(await oldPost(s, 'javelin', 99.4, trace(99.4, 'javelin', 3)), { status: 409, error: 'old-version' });
+  const p = await makePhone(s);
+  assert.equal(await p.finish('javelin', 92.7), 'Online leaderboard: #1');
+  assert.equal((await s.read('leaderboards/javelinv2/runs/u1')).mark, 92.7);
+  assert.equal((await s.read(was)).mark, 99.2);
 });
 
 test('new phone, new server: a new time goes on the new board with its ghost', async () => {
@@ -122,7 +132,7 @@ test("the phone's own old times are never sent to the new board", async () => {
 });
 
 test('posted names: only a restarted board changes its name, and nothing reads as a board by accident', () => {
-  assert.deepEqual(Object.keys(BOARDS).filter((id) => postName(id) !== id).sort(), ['hurdles110', 'longjump', 'polevault']);
+  assert.deepEqual(Object.keys(BOARDS).filter((id) => postName(id) !== id).sort(), ['hurdles110', 'javelin', 'longjump', 'polevault']);
   for (const id of Object.keys(BOARDS)) assert.deepEqual(readPostName(postName(id)), { id, old: false });
   assert.deepEqual(readPostName('hurdles110'), { id: 'hurdles110', old: true });
   for (const bad of ['sprint100v2', '__proto__', 'constructor', null, 7, {}]) {

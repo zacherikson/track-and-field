@@ -227,7 +227,7 @@ export class JavelinRenderer extends RunwayRenderer {
         ctx.fillRect(a, groundY, 5 * camera.ppm * 0.6, view.h - groundY);
       }
     }
-    for (let d = 10; d <= 110; d += 10) this.drawBoard(ctx, view.w * 0.45 + (d - x) * camera.ppm * 0.6, groundY + 4, String(d), false, 1);
+    for (let d = 10; d <= 130; d += 10) this.drawBoard(ctx, view.w * 0.45 + (d - x) * camera.ppm * 0.6, groundY + 4, String(d), false, 1);
     if (this.record != null) this.drawBoard(ctx, view.w * 0.45 + (this.record - x) * camera.ppm * 0.6, groundY + 4, 'WR', true, 1);
   }
 

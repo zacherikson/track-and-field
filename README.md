@@ -592,8 +592,8 @@ src/events/
   longJumpRules.js    long jump: flight physics, marks from the foul line, stretch, rival jumps (pure)
   longJump.js         long jump: 3 rounds, run-up, blinking takeoff pads, flight, stretch, sand, marks
   poleVaultRules.js   pole vault: plant and release quality, height, rival vaults (pure)
-  javelinRules.js     javelin: angle while held, distance from speed/angle/gap, rival throws (pure)
-  javelin.js          javelin: run-up, hold to draw back, let go to throw, flight shot to the landing and the mark line
+  javelinRules.js     javelin: the spark, the throw's flight physics, marks from the foul line, rival throws (pure)
+  javelin.js          javelin: run-up, hold as the spark climbs, let go, run on and throw, flight shot to the landing and the mark line
   poleVault.js        pole vault: run-up with the pole, spark, hold-and-release, swing, bar, mat, rising camera
 src/tournament/       tournament mode: event order and running totals, standings/champion screen
 src/brawl/            late hits after each event: the fight (brawl.js, fighter.js, poses.js), wounds,

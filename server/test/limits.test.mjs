@@ -67,12 +67,12 @@ test('past the limit: 429, for that player and that endpoint only, until the min
 test('a mark the server turns down is noted: who, what, why', async () => {
   const s = server();
   await setDocs(env, [{ path: 'users/u1', data: { name: 'Kai' } }], s.o);
-  await s.call('mark', { board: 'longjump', mark: 14 });
+  await s.call('mark', { board: 'longjumpv2', mark: 14 });
   await s.call('mark', { board: 'sprint100', mark: 9.5 });
   await s.call('mark', { board: 'nope', mark: 1 }); // a wrong board id isn't worth a note
-  await s.call('mark', { board: 'longjump', mark: 8.1 }); // nor is a mark that's fine
+  await s.call('mark', { board: 'longjumpv2', mark: 8.1 }); // nor is a mark that's fine
   assert.deepEqual(s.notes().map((n) => [n.uid, n.kind, n.why]).sort(), [['u1', 'mark', 'bad-ghost'], ['u1', 'mark', 'implausible']]);
-  assert.match(s.notes().find((n) => n.why === 'implausible').detail, /^longjump 14: /);
+  assert.match(s.notes().find((n) => n.why === 'implausible').detail, /^longjumpv2 14: /);
   // A note that can't be written never fails the call it's for.
   const out = await audit(env, { uid: 'u1', kind: 'mark', why: 'x' }, { set: async () => { throw new Error('down'); } });
   assert.equal(out, undefined);

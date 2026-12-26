@@ -179,7 +179,7 @@ test('rename: your username, as it is now, on all your entries and nothing else 
   const s = server();
   await s.name('Kai');
   await s.call({ board: 'tournament', mark: 5100 });
-  await s.call({ board: 'longjump', mark: 8.12 });
+  await s.call({ board: 'longjumpv2', mark: 8.12 });
   await s.name('Kairos');
   assert.deepEqual(await s.call({ action: 'rename' }), { status: 200, renamed: 2 });
   assert.deepEqual(await s.read('leaderboards/tournament/runs/u1').then((d) => [d.name, d.mark, d.v]), ['Kairos', 5100, 1]);

@@ -6,6 +6,39 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.27.0 — The original's long jump
+The long jump flies, scores and moves the way Playman Summer Games 3's does (our
+own code, built from its rules). Same controls. For the same speed and timing it
+gives the original's mark to the centimetre, checked against a separate model.
+- **Off the board** you keep 7.81 m/s plus half of your speed over it (was 80% of
+  your speed), and your speed sets your lift: 1.95 m/s plus 0.3 per m/s.
+- **The stretch is a second jump:** 3.91 m/s up (was 1.4), and you keep your
+  forward speed. From the top until you press you lose 9.4 m/s², so each 0.1 s
+  late costs about 0.8 m. It counts until you land (was 0.95 s).
+- **Pressing both again on the way up wastes the stretch.** It did nothing
+  before. Within 0.12 s of the top, still held, it counts at the top (ours, for thumbs).
+- **No stretch lands far shorter:** a good run-up 6.17 → 5.37 m.
+- **A takeoff over the line** is a foul there and then: you bound off the board
+  and run on. You used to fly the whole jump first. Running through is a foul
+  2 m past the line (was 0.4). Down short of the line: a foul.
+- **The pit is drawn 1.625 times bigger,** signs and all, as in the original:
+  taking off 10 cm early on the runway costs 6 cm of mark. The banner says so in
+  metres of jump. A perfect jump is in the air for about 1.5 s (was 1.25), with
+  no slow motion and no stretched height.
+- **Animation** from the original's frames, on our stick figure: running on
+  through the air, whipping into a ball and out, rolling back in the sand, or
+  flopping on your face (`stickFigure.js` `longJumpPose`). The camera stays with
+  you after landing (it pulled back to show the footprint).
+- **Marks** (tools/simulate.mjs): casual 7.65 → 7.05 m, good 8.60 → 8.25, expert
+  9.50 → 9.10, perfect 9.95 → 9.75. Rivals' settings are unchanged and win about
+  as often: winners' medians 7.01 → 6.43, 8.36 → 7.90, 9.52 → 9.09.
+- **Points and contract standards** follow: points 0 / 650 / 900 / 1100 / 1200 at
+  1.9 / 7.05 / 8.25 / 9.1 / 9.75 m; standards 7.0 → 6.45, 8.35 → 7.9, 9.5 → 9.1 m.
+- **A new board** (`longjumpv2`), online, on your phone and for ghosts. The old
+  marks are kept, unread, and phones on an old version can't post to it.
+- **Kept ours:** the 50 m runway, and the 5 m glide and 12 m takeoff zone (the
+  original's run-up is 59.3 m, with a 16 m zone and no glide).
+
 ## 1.26.0 — The original's hurdles and vault
 The hurdles run by Playman Summer Games 3's rules and course (our own code,
 built from how the original behaves). You still tap numbered buttons 1, 2, 3.

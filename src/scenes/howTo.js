@@ -52,7 +52,7 @@ export const HOW_TO = {
       { badge: '×3', text: 'Three jumps. Your best counts.' },
       { icon: 'tap', text: 'Tap the green targets to run up.' },
       { icon: 'both', text: 'Near the board the pads turn orange and blink: press both to jump. Late is far, over the board is a foul.' },
-      { icon: 'both', text: 'At the top of the jump press both again to stretch. Miss it and you crumple.' },
+      { icon: 'both', text: 'At the top of the jump press both again to stretch. Sooner is further, but press on the way up and it’s wasted.' },
     ],
     keys: '← → run · Space jump and stretch',
   },

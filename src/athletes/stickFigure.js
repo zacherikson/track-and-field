@@ -304,6 +304,93 @@ export const JUMP_POSES = {
 };
 
 /**
+ * THE LONG JUMP, as the original animates it: its frames measured and set to
+ * our stick figure (not its art). [s, pose] keyframes for sampleTrack; angles
+ * as in JUMP_POSES. hipX, hipY: the hips from the point the physics flies, in
+ * figure heights (negative = up, ahead = +); that point is on the ground at
+ * takeoff and where you land, so in the air these place the body themselves.
+ * legs[0] is the leg that drives up at takeoff.
+ */
+const J = (hipX, hipY, lean, a, b, armA, armB) => ({
+  hipX, hipY, lean,
+  legs: [a, b].map(([thigh, shin, toe = 0.2]) => ({ thigh, shin, toe })),
+  arms: [armA, armB].map(([upper, fore]) => ({ upper, fore })),
+});
+const seq = (step, poses) => poses.map((p, i) => [i * step, p]);
+
+// Up (a frame every 0.08 s, from your last stride): the knee drives, the arms go overhead and
+// the legs run on through the air while you arch back; the last frame holds to the top.
+const LJ_RISE = [
+  J(0.06, -0.52, -0.2, [1.5, 0.15, 0], [-0.4, -0.6, 0.6], [1.7, 2.6], [-0.9, -0.3]),
+  J(0.05, -0.53, -0.32, [1.4, 1.15, 0], [-0.05, -1.3, 0.6], [2.6, 3.0], [-2.3, -2.9]),
+  J(0.08, -0.53, -0.42, [0.95, 0.8, 0], [0.1, -1.35, 0.6], [3.1, 3.2], [3.7, 3.9]),
+  J(0.09, -0.52, -0.52, [0.45, 0.05], [0.5, -1.2, 0.6], [3.8, 3.7], [3.7, 3.6]),
+  J(0.09, -0.52, -0.62, [0, -0.6, 0.6], [1.2, 0.85, 0], [3.9, 3.8], [3.8, 3.7]),
+  J(0.1, -0.52, -0.6, [0, -1.3, 0.6], [1.0, 0.95, 0], [3.9, 3.8], [3.8, 3.7]),
+  J(0.09, -0.53, -0.5, [0.15, -1.5, 0.6], [0.4, 0], [3.7, 3.4], [3.8, 3.7]),
+  J(0.09, -0.53, -0.47, [0.45, -0.3], [0.15, -0.7, 0.6], [3.6, 3.4], [3.8, 3.7]),
+  J(0.09, -0.53, -0.45, [0.5, -1.2, 0.6], [0.2, -1.5, 0.6], [3.6, 3.4], [3.9, 3.7]),
+];
+// The stretch (every 0.076 s): you come upright, whip over into a ball, the arms sweeping over
+// and down past your feet, then open out, legs reaching for the sand and arms thrown back.
+const LJ_STRETCH = [
+  J(0.08, -0.54, -0.05, [0.35, -1.0, 0.6], [0.25, -1.3, 0.6], [4.15, 4.05], [4.0, 3.9]),
+  J(-0.02, -0.52, 0.1, [0.4, -0.35, 0.4], [0.2, -0.5, 0.4], [3.7, 3.5], [3.6, 3.4]),
+  J(-0.08, -0.6, 0.35, [1.1, -0.1], [0.8, -0.4, 0.4], [3.2, 3.1], [3.1, 2.9]),
+  J(-0.13, -0.66, 1.0, [1.7, 0.1], [1.55, -0.2], [2.4, 1.7], [2.3, 1.6]),
+  J(-0.18, -0.66, 1.35, [2.0, 0.9, 0], [1.9, 0.7, 0], [1.5, 1.2], [1.4, 1.1]),
+  J(-0.22, -0.62, 1.5, [1.9, 1.75, -0.2], [1.8, 1.65, -0.2], [0.3, 0.6], [0.2, 0.5]),
+  J(-0.22, -0.56, 1.15, [1.65, 1.1, -0.2], [1.55, 1.0, -0.2], [-1.2, -1.3], [-1.3, -1.4]),
+  J(-0.28, -0.4, 0.5, [1.45, 1.1, -0.2], [1.38, 1.02, -0.2], [-1.65, -1.6], [-1.75, -1.7]),
+  J(-0.32, -0.33, 0.28, [0.95, 0.8, -0.3], [0.88, 0.74, -0.3], [-1.7, -1.65], [-1.8, -1.75]),
+];
+// Down on your heels (every 0.12 s): you sit, roll onto your back with your legs up, rock
+// forward into a squat and stand.
+const LJ_SIT = [
+  J(-0.2, -0.22, -0.4, [1.6, 0.9, -0.2], [1.5, 0.8, -0.2], [-2.0, -2.1], [-2.2, -2.3]),
+  J(-0.1, -0.1, -0.1, [2.0, 1.0, -0.2], [1.9, 0.9, -0.2], [-2.5, -2.7], [2.9, 3.2]),
+  J(-0.05, -0.08, -1.0, [2.05, 1.9, -0.6], [1.95, 1.8, -0.6], [-2.6, -2.8], [2.7, 2.9]),
+  J(-0.04, -0.09, -1.35, [2.45, 2.05, -0.8], [2.35, 1.95, -0.8], [2.6, 2.9], [2.5, 2.8]),
+  J(-0.05, -0.08, -1.1, [2.05, 1.65, -0.6], [1.95, 1.55, -0.6], [1.7, 1.9], [1.6, 1.8]),
+  J(-0.08, -0.08, -0.25, [2.25, 0.85, -0.2], [2.15, 0.75, -0.2], [0.6, 1.2], [0.5, 1.1]),
+  J(-0.08, -0.14, 0.3, [2.1, -0.35], [2.0, -0.45], [-0.1, 0.4], [-0.2, 0.3]),
+  J(-0.02, -0.2, 0.8, [1.8, -0.75], [1.7, -0.85], [-0.5, -0.2], [-0.6, -0.3]),
+  J(0, -0.36, 0.55, [0.95, -0.65], [0.85, -0.75], [-0.4, 0.1], [-0.5, 0]),
+  { ...POSES.stand },
+];
+// No stretch: onto your knees (every 0.06 s) and down on your face, heels kicking up behind;
+// then (every 0.12 s) up on your hands, kneel, squat, stand.
+const LJ_FLOP = [
+  J(0.05, -0.32, 0, [0.35, -1.35, 1.2], [0.1, -1.5, 1.2], [-1.5, -1.6], [-1.7, -1.8]),
+  J(0.08, -0.25, 0.1, [0.1, -1.55, 1.3], [-0.1, -1.6, 1.3], [-1.9, -2.6], [-1.7, -2.4]),
+  J(0.1, -0.24, -0.05, [0, -1.57, 1.3], [-0.15, -1.6, 1.3], [-2.5, -3.2], [-2.3, -3.0]),
+  J(0.12, -0.23, 0, [-0.05, -1.57, 1.3], [-0.2, -1.6, 1.3], [-2.9, -3.5], [3.0, 2.8]),
+  J(0.15, -0.2, 0.3, [-0.3, -1.6, 1.3], [-0.45, -1.65, 1.3], [2.9, 3.0], [2.7, 2.8]),
+  J(0.2, -0.12, 1.1, [-1.2, -1.75, 1.3], [-1.3, -1.8, 1.3], [2.0, 1.8], [1.9, 1.7]),
+  J(0.25, -0.07, 1.55, [-1.45, -2.6, 1.0], [-1.4, -2.4, 1.0], [1.7, 1.6], [1.55, 1.45]),
+  J(0.27, -0.07, 1.57, [-1.45, -3.0, 0.8], [-1.4, -2.8, 0.8], [1.7, 1.6], [1.55, 1.45]),
+  J(0.29, -0.07, 1.57, [-1.5, -2.4, 1.0], [-1.45, -2.2, 1.0], [1.7, 1.6], [1.55, 1.45]),
+  J(0.3, -0.07, 1.55, [-1.5, -1.65, 1.3], [-1.45, -1.7, 1.3], [1.65, 1.6], [1.5, 1.45]),
+];
+const LJ_GETUP = [
+  J(0.3, -0.13, 1.0, [-0.6, -1.6, 1.3], [-0.9, -1.65, 1.3], [0.4, 0.1], [0.2, -0.05]),
+  J(0.28, -0.24, 0.4, [0.35, -1.5, 1.2], [0.1, -1.57, 1.3], [0.3, 0.7], [0.1, 0.5]),
+  J(0.28, -0.2, 0.8, [1.8, -0.75], [1.7, -0.85], [-0.5, -0.2], [-0.6, -0.3]),
+  J(0.28, -0.36, 0.55, [0.95, -0.65], [0.85, -0.75], [-0.4, 0.1], [-0.5, 0]),
+  { ...POSES.stand, hipX: 0.28 },
+];
+const flopEnd = 0.06 * LJ_FLOP.length;
+/** Each starts from the pose you're in (`from`), `t` s in. */
+export const longJumpPose = {
+  rise: (from, t) => sampleTrack([[0, from], ...seq(0.08, LJ_RISE).map(([s, p]) => [s + 0.08, p])], t),
+  stretch: (from, t) => sampleTrack([[0, from], ...seq(0.076, LJ_STRETCH).map(([s, p]) => [s + 0.076, p])], t),
+  sit: (from, t) => sampleTrack([[0, from], ...seq(0.12, LJ_SIT).map(([s, p]) => [s + 0.12, p])], t),
+  flop: (from, t) => sampleTrack([[0, from], ...seq(0.06, LJ_FLOP).map(([s, p]) => [s + 0.06, p]), ...seq(0.12, LJ_GETUP).map(([s, p]) => [flopEnd + 0.12 + s, p])], t),
+  /** Over the line: a bound off the board, then you run on. */
+  foul: (from, run, m) => sampleTrack([[0, from], [1.1, LJ_RISE[0]], [2.2, run]], m),
+};
+
+/**
  * POLE VAULT KEYFRAMES, traced frame by frame from footage of the original
  * (our own stick figure, not its art). On the pole the body hangs from the
  * hands at swing angle `alpha` (hips relative to the hands: 0 = straight

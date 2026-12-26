@@ -6,7 +6,8 @@ import { venueFor } from './venues.js';
  * Long jump runway: the stadium from TrackRenderer (stands, boards, grass,
  * perspective), with the track replaced by infield grass, a runway strip, the
  * white takeoff board ending at the foul line (world x = 0), and a sand pit
- * with distance signs every meter from the line, as in the original.
+ * with distance signs every meter of jump from the line (`metre` m of running
+ * apart: the original draws its pit bigger than its runway).
  * One "lane" deep; the athlete runs down its middle.
  */
 /**
@@ -20,10 +21,11 @@ export function runwayZones(cfg) {
 }
 
 export class RunwayRenderer extends TrackRenderer {
-  constructor(runway, pit, zones = [], venue = venueFor()) {
+  constructor(runway, pit, zones = [], venue = venueFor(), metre = 1) {
     super(1, 0, null, venue);
     this.runway = runway;
-    this.pit = pit; // { from, to } in m from the foul line
+    this.metre = metre; // world m to a metre of jump
+    this.pit = { from: pit.from * metre, to: pit.to * metre }; // the sand; `pit` is in metres of jump from the foul line
     this.zones = zones; // colored runway sections: { from, to, color } in m before the line
     this.marks = []; // landing marks in the sand: { x }
     this.footmarks = []; // takeoff footprints on the runway/board: { x, foul }
@@ -116,8 +118,8 @@ export class RunwayRenderer extends TrackRenderer {
     }
 
     // Distance signs along the far edge of the pit: a meter every meter from the line.
-    for (let m = Math.ceil(this.pit.from); m <= Math.floor(this.pit.to); m++) {
-      const p = this.project(camera, view, m, p1 + 0.04);
+    for (let m = Math.ceil(this.pit.from / this.metre); m <= Math.floor(this.pit.to / this.metre); m++) {
+      const p = this.project(camera, view, m * this.metre, p1 + 0.04);
       if (p.x < -30 || p.x > view.w + 30) continue;
       const s = this.scaleAt(p1);
       const S = this.venue.signs;

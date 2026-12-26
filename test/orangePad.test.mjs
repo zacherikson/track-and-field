@@ -90,22 +90,29 @@ test('#7 long jump stretch: one thumb held since takeoff, the other pressed near
   near(j.stretchT, j.apexT);
   j = press(0.1); // after the top: at the press
   near(j.stretchT, j.apexT + 0.1);
-  j = press(-0.25); // too early, held through the top: no stretch (crumple)
+  j = press(-0.25); // too early, held through the top: wasted (crumple)
+  assert.equal(j.early, true);
   assert.equal(j.stretchT, null);
   assert.ok(j.path.collapse);
 });
 
-test('#8 long jump stretch: both thumbs held all the way from takeoff: no stretch (stretch.holdThrough false)', () => {
-  assert.equal(CONFIG.longJump.stretch.holdThrough, false);
-  let j = ljStretch(() => {});
+test('#8 long jump stretch: both thumbs held all the way from takeoff: no stretch, and not a wasted one', () => {
+  const j = ljStretch(() => {});
   assert.equal(j.stretchT, null);
+  assert.equal(j.early, false);
   assert.ok(j.path.collapse);
-  // Flipped: stretch at the top, at holdThroughK of the kick.
-  withConfig(CONFIG.longJump.stretch, { holdThrough: true }, () => {
-    j = ljStretch(() => {});
+});
+
+test('#8b long jump stretch: both pressed again on the way up: wasted, and pressing at the top does nothing', () => {
+  const j = ljStretch((rig, apex) => {
+    rig.at(apex - 0.4, up(1, LX), up(2, RX));
+    both(rig, apex - 0.3, 0.08, { id: 3 });
+    both(rig, apex + 0.02, 0.08, { id: 5 });
   });
-  near(j.stretchT, j.apexT);
-  near(j.stretchK, CONFIG.longJump.stretch.holdThroughK);
+  assert.equal(j.early, true);
+  assert.equal(j.stretchT, null);
+  const never = ljStretch(() => {});
+  assert.ok(j.path.mark < never.path.mark, `${j.path.mark} vs ${never.path.mark}`);
 });
 
 // ---------------------------------------------------------------- finish lean

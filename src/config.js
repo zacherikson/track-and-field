@@ -318,8 +318,7 @@ export const CONFIG = {
   },
 
   /**
-   * LONG JUMP, from footage of the original plus real rules (see
-   * longJumpRules.js). The run-up uses the 100m's targets and runner physics.
+   * LONG JUMP: the original's rules and physics (longJumpRules.js). The run-up uses the 100m's targets and runner physics.
    */
   longJump: {
     rounds: 3, // attempts; your best counts
@@ -335,54 +334,24 @@ export const CONFIG = {
     glide: 5, // m before the zone: the targets go, taps do nothing, your speed holds (0 = none)
     blink: { period: 0.6, on: 0.3 }, // s: the orange takeoff pads blink, as in the original
     chordWindow: 0.08, // s: left + right presses this close together count as both (a snap tap); holding both down counts however far apart they landed
-    overrun: 0.4, // m past the line without jumping and it's a foul
+    overrun: 2, // m past the line without jumping and it's a foul
+    metre: 1.625, // m of running to a metre of jump: the original draws its pit this much bigger, signs and all
+    pit: { from: 1, to: 13 }, // the sand, in metres of jump from the line
+    // The flight, in m, s and m/s, stepped every `tick` s. Every number is the original's.
     jump: {
-      keepX: 0.8, // share of run-up speed kept forward at takeoff
-      liftBase: 3.6, // m/s upward at takeoff (higher than real, as in the original)...
-      liftPerMps: 0.06, // ...plus this per m/s of run-up speed
-      gravity: 9.81,
-      landDrop: 0.5, // m the hips drop below takeoff height by landing (feet reach out in front)
-      reach: 0.6, // m the heels land ahead of the hips (legs thrust out: full stretch)
-      // No stretch: past the top the arc collapses. You crumple, legs tucked
-      // under, drop steeply and flop forward onto your face.
-      collapse: {
-        keepX: 0.5, // share of your forward speed left past the top
-        landDrop: 0.4, // m the hips drop below takeoff height when the feet hit the sand
-        reach: 0, // m the heels land ahead of the hips (feet right under you)
-      },
+      tick: 1 / 32,
+      gravity: 10.15625, // m/s²
+      forward: { floor: 7.8125, keep: 0.5 }, // speed kept off the board: `floor`, and this share of what you have over it
+      lift: { base: 1.953125, perMps: 0.3, max: 6.34765625 }, // m/s up: base, plus this per m/s of run-up, up to max
+      collapse: 9.375, // m/s² of forward speed lost past the top until you stretch (at once if you pressed too early)
+      stretch: { kick: 3.90625, fallCost: 0.25 }, // m/s up when you stretch, less this share of how fast you're falling
     },
-    // In the air, as in the original: slow motion and a higher arc, so the
-    // flight looks big and you have time to see the top coming. Looks only:
-    // distances are the same.
-    flight: {
-      slowMo: { rate: 0.9, ramp: 0.15 }, // the clock eases down to 0.9x over the first 0.15 s after takeoff
-      heightScale: 1.5, // the arc is drawn this much higher
-      airStrides: 0, // leg cycles "running in the air" on the way up (0 = the original's arch-back hang)
-    },
-    // Stretch animation (s after pressing): knees snap up, jackknife, legs out;
-    // then the heels reach for the sand over the last `contact` s.
-    anim: { snap: 0.08, dive: 0.2, glide: 0.42, contact: 0.14 },
-    // After the heels hit: you slide on through the sand (looks only; the mark
-    // is where the heels went in).
-    landing: {
-      slide: 0.6, // m the body slides forward after a stretched landing
-      slideTime: 0.3, // s the slide takes
-      splash: 24, // sand puffs kicked up
-    },
-    stretch: {
-      // Press both at the top of the jump and you throw yourself forward: a kick
-      // (times the stretch quality) from that moment, landing far out on your heels.
-      // A mini double jump: a little hop up, then a long flat glide.
-      carryX: 0.8, // forward speed after a perfect stretch, as a share of your takeoff speed
-      kickY: 1.4, // m/s hop upward
-      window: 0.95, // real s the pads stay up after the top of the jump; the later you press, the weaker the kick
-      grace: 0.12, // s: a press this long before the top of the jump, still held at the top, stretches right at the top
-      // Both thumbs held down all the way from takeoff: false = no stretch (you
-      // must press again near the top: the skill); true = stretch at the top,
-      // with the kick scaled by holdThroughK. Design call, open with Zachary.
-      holdThrough: false,
-      holdThroughK: 0.5,
-    },
+    // A press this long (s) before the top of the jump, still held at the top, stretches right at the
+    // top: ours, for thumbs. Any earlier and the stretch is wasted, as in the original.
+    stretch: { grace: 0.12 },
+    // Down in the sand you slide on (looks only: the mark is where you came down): at least
+    // sitSpeed (stretched) or flopSpeed (not) m/s, slowing by `slow` m/s². splash: sand puffs.
+    landing: { sitSpeed: 9.765625, flopSpeed: 7.8125, slow: 21.875, splash: 24 },
     // Rivals: run-up pace from CONFIG.ai, plus where they take off relative to
     // the line (negative = over it: foul) and how late they stretch.
     ai: {
@@ -390,8 +359,7 @@ export const CONFIG = {
       collegiate: { cadence: [2.7, 3.4], takeoffGap: [-0.12, 0.65], stretchDelay: [0.1, 0.4] },
       pro: { cadence: [3.7, 4.5], takeoffGap: [-0.03, 0.22], stretchDelay: [0.06, 0.2] },
     },
-    markHold: 2.2, // s after landing before the mark banner
-    markPan: { delay: 0.45 }, // s after landing before the camera pulls back to show the takeoff footprint and the landing mark
+    markHold: 2, // s after landing before the mark banner
   },
 
   debug: {

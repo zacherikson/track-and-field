@@ -4,12 +4,12 @@ import { Camera } from '../core/camera.js';
 import { clamp, rand, shuffle } from '../core/math.js';
 import { text, roundRect } from '../core/ui.js';
 import { player as chosenPlayer, rivals as rivalRoster, heightOf, REFEREE } from '../athletes/roster.js';
-import { drawFigure, runPose, lerpPose, sampleTrack, handPos, JUMP_POSES, POSES } from '../athletes/stickFigure.js';
+import { drawFigure, lerpPose, handPos, longJumpPose, POSES } from '../athletes/stickFigure.js';
 import { RunUp } from './runUp.js';
 import { Thumbs } from '../core/thumbs.js';
 import { runUpSpeed, runUpPose } from './runUpRules.js';
 import { liveRandom } from '../core/random.js';
-import { flightPath, rivalJump } from './longJumpRules.js';
+import { flightPath, landingSlide, rivalJump } from './longJumpRules.js';
 import { RunwayRenderer, runwayZones } from '../render/runway.js';
 import { getDifficulty, hasRivals } from '../core/storage.js';
 import { venueFor } from '../render/venues.js';
@@ -23,29 +23,30 @@ import * as audio from '../core/audio.js';
 const LEFT_KEYS = ['ArrowLeft', 'KeyA', 'KeyZ', 'KeyF'];
 const RIGHT_KEYS = ['ArrowRight', 'KeyD', 'KeyX', 'KeyJ'];
 const BOTH_KEYS = ['Space', 'ArrowUp'];
-const ease = (k) => k * k * (3 - 2 * k);
-const FLOP = { hit: 0.32, getUp: 1.3 }; // s after landing: face hits the sand; start getting up
+const FLOP_HIT = 0.42; // s after a crumpled landing: your face hits the sand
 
 /**
- * Long jump, from footage of the original (rules and physics in
- * longJumpRules.js):
+ * Long jump: the original's rules, physics (longJumpRules.js) and animation
+ * (stickFigure.js longJumpPose):
  * - Three rounds; your best jump counts against five rivals' best.
  * - Run-up: the 100m's green targets (tap the lit side). The first tap starts
  *   you off.
  * - `zoneDistance` before the board the pads turn orange and BLINK: strides
  *   stop and you carry your speed. Press BOTH to take off. Measured from the
- *   foul line (front of the board), so jump late but not over it. A hold
+ *   foul line (front of the board), so jump late but not over it: over it is
+ *   a foul, and you run on through. A hold
  *   counts as soon as both thumbs are down (one pressed since the pads lit),
  *   however far apart they landed (core/thumbs.js).
  * - At the top of the jump the orange pads come back: press both for the
- *   STRETCH. The sooner, the further. A thumb still down from the takeoff
- *   counts once the other is pressed near the top (`stretch.grace`); both
- *   held all the way from takeoff don't (`stretch.holdThrough`).
+ *   STRETCH. The sooner, the further, but press both again on the way up and
+ *   it's wasted. A thumb still down from the takeoff counts once the other is
+ *   pressed near the top (`stretch.grace`); both held all the way from takeoff
+ *   do nothing.
  * - You land in the sand, sit, get up; your mark (or FOUL) is shown. Tap to go on.
  *
  * States: 'ready' (standing, first target up) → 'run' → 'air' → 'landed' →
  * 'mark' (banner) → next round, or results after the last. A run-through
- * without jumping: 'overrun' → 'mark' (FOUL).
+ * without jumping, or a takeoff over the line: 'overrun' → 'mark' (FOUL).
  */
 export class LongJump {
   constructor(ev) {
@@ -59,7 +60,7 @@ export class LongJump {
 
   enter() {
     const cfg = this.cfg;
-    this.track = new RunwayRenderer(cfg.runway, { from: 1, to: 10.5 }, runwayZones(cfg), venueFor(this.live));
+    this.track = new RunwayRenderer(cfg.runway, cfg.pit, runwayZones(cfg), venueFor(this.live), cfg.metre);
     this.camera = new Camera();
     const me = chosenPlayer(this.ev.id);
     this.player = { name: this.live ? this.live.name : me.name, colors: me.colors, isPlayer: true, jumps: [] }; // live: your username, as the others see you
@@ -107,12 +108,12 @@ export class LongJump {
     this.runner = this.runUp.begin(-this.cfg.runway, t, liveRandom(this.live, this.live?.stage(this.ev.id, this.round), 'targets')); // live: this round's run-up targets are the same for everyone
     this.press = { L: -Infinity, R: -Infinity };
     this.thumbs.reset();
-    this.jump = null; // { x0, v, t0, path, apexT, stretchT, stretchK, foul, hipX, hipY, landT, markX }
+    this.jump = null; // { x0, v, t0, path, apexT, stretchT, stretchK, early, foul, x, y, landT }: x, y = the point the physics flies (your feet)
     this.mark = null; // this round's result: { mark } or { foul: true }
     this.puff = [];
     this.track.marks = [];
     this.track.footmarks = [];
-    this.lastPose = null;
+    this.airPose = null; // the pose you were in as the stretch, or the landing, began
     this.ghost.startAttempt(t);
     this.liveField?.begin();
     this.setState('ready');
@@ -162,8 +163,13 @@ export class LongJump {
       else if (this.state === 'run' && !this.runUp.striding) {
         // A snap chord, or both thumbs now down (one pressed since the pads lit).
         if (this.chord(action, e.t) || this.thumbs.both(this.runUp.armT) != null) this.takeoff(e.t);
-      } else if (this.state === 'air' && e.t >= this.jump.apexT && this.jump.stretchT == null) {
-        if (this.chord(action, e.t) || this.thumbs.both(this.jump.apexT - this.cfg.stretch.grace) != null) this.stretch(e.t);
+      } else if (this.state === 'air' && this.jump.stretchT == null && !this.jump.early) {
+        const j = this.jump;
+        const grace = j.apexT - this.cfg.stretch.grace;
+        const snap = e.t > j.t0 && this.chord(action, e.t); // a fresh pair of presses, or the both-key
+        if (e.t >= j.apexT) {
+          if (snap || this.thumbs.both(grace) != null) this.stretch(e.t);
+        } else if (e.t < grace && (snap || this.thumbs.both(j.t0 + 1e-6) != null)) this.stretchEarly(e.t);
       }
     }
     this.holdGates(end);
@@ -182,10 +188,8 @@ export class LongJump {
       if (t2 != null) this.takeoff(Math.max(t2, this.now));
     } else if (this.state === 'air' && this.jump.stretchT == null && end >= this.jump.apexT) {
       const j = this.jump;
-      const s = this.cfg.stretch;
-      const t2 = this.thumbs.both(j.apexT - s.grace);
+      const t2 = j.early ? null : this.thumbs.both(j.apexT - this.cfg.stretch.grace);
       if (t2 != null) this.stretch(Math.max(t2, j.apexT));
-      else if (s.holdThrough && this.thumbs.both(this.runUp.armT) != null) this.stretch(j.apexT, s.holdThroughK); // held since takeoff
     }
   }
 
@@ -195,22 +199,44 @@ export class LongJump {
 
   takeoff(t) {
     const r = this.runner;
-    // Until you stretch, you're on course to crumple (flightPath with no stretch).
-    const path = flightPath({ takeoffX: r.x, v: r.v }, this.cfg);
-    this.jump = { x0: r.x, v: r.v, t0: t, path, apexT: t + path.apex, stretchT: null, stretchK: 0, foul: r.x > 0, hipX: r.x, hipY: 0 };
     this.track.footmarks.push({ x: r.x, foul: r.x > 0 }); // where you took off, left on the runway
     this.stats.topSpeed = Math.max(this.stats.topSpeed, r.v);
+    this.press = { L: -Infinity, R: -Infinity }; // the stretch takes a fresh pair of presses
+    if (r.x > 0) {
+      // Over the line: a foul there and then. No jump: a bound, and you run on.
+      this.jump = { x0: r.x, v: r.v, t0: t, foul: true, from: this.takeoffPose ?? runUpPose(r) };
+      this.runThrough();
+      return;
+    }
+    // Until you stretch, you're on course to crumple (flightPath with no stretch).
+    const path = flightPath({ takeoffX: r.x, v: r.v }, this.cfg);
+    this.jump = { x0: r.x, v: r.v, t0: t, path, apexT: t + path.apex, stretchT: null, stretchK: 0, early: false, foul: false, x: r.x, y: 0 };
     this.setState('air');
   }
 
-  /** Both thumbs at the top of the jump: throw yourself forward, from here (`kScale`: of the kick). */
-  stretch(t, kScale = 1) {
+  /** A foul on the ground: you ease up through the sand. */
+  runThrough() {
+    this.mark = { foul: true };
+    this.stats.topSpeed = Math.max(this.stats.topSpeed, this.runner.v);
+    this.runner.finished = true; // brake
+    this.setState('overrun');
+  }
+
+  /** Both thumbs at the top of the jump: throw yourself forward, from here. */
+  stretch(t) {
     const j = this.jump;
-    const path = flightPath({ takeoffX: j.x0, v: j.v, stretchDelay: t - j.apexT, kScale }, this.cfg);
-    if (path.k <= 0) return; // too late: nothing left to gain
-    j.path = path;
+    if (t >= j.t0 + j.path.time) return; // already in the sand
+    j.airFrom = this.airPoseAt(t);
+    j.path = flightPath({ takeoffX: j.x0, v: j.v, stretchDelay: t - j.apexT }, this.cfg);
     j.stretchT = t;
-    j.stretchK = path.k;
+    j.stretchK = j.path.k;
+  }
+
+  /** Both pressed again on the way up: that was the stretch, wasted. */
+  stretchEarly(t) {
+    const j = this.jump;
+    j.early = true;
+    j.path = flightPath({ takeoffX: j.x0, v: j.v, early: t - j.t0 }, this.cfg);
   }
 
   // ---------------------------------------------------------------- simulation
@@ -222,35 +248,25 @@ export class LongJump {
       r.update(dt, t);
       // The glide (no strides, your speed holds), then the takeoff zone: the pads turn orange and blink.
       if (this.state === 'run') this.runUp.approach(-r.x, cfg, t, t + dt);
-      if (this.state === 'run' && r.x > cfg.overrun) {
-        // Ran over the line without jumping: foul.
-        this.mark = { foul: true };
-        this.stats.topSpeed = Math.max(this.stats.topSpeed, r.v);
-        r.finished = true; // brake
-        this.setState('overrun');
-      }
+      if (this.state === 'run' && r.x >= cfg.overrun) this.runThrough(); // over the line without jumping
       if (this.state === 'overrun' && t - this.stateT > 1.2) this.showMark();
     } else if (this.state === 'air') {
       const j = this.jump;
       const ta = t + dt - j.t0;
       const p = j.path.at(Math.min(ta, j.path.time));
-      j.hipX = p.x;
-      j.hipY = p.y;
+      j.x = p.x;
+      j.y = p.y;
       if (ta >= j.path.time) this.land(j.t0 + j.path.time);
     } else if (this.state === 'landed') {
+      // Momentum carries you on through the sand, trailing sand behind.
       const j = this.jump;
-      if (!j.path.collapse) {
-        // Momentum carries you on through the sand, trailing sand behind.
-        const L = cfg.landing;
-        const k = clamp((t - j.landT) / L.slideTime, 0, 1);
-        const was = j.hipX;
-        j.hipX = j.landHipX + L.slide * (1 - (1 - k) * (1 - k));
-        if (j.hipX - was > 0.02 && Math.random() < 0.5) this.kickSand(j.hipX + 0.2, 1);
-      }
-      if (j.path.collapse && !j.flopped && t - j.landT >= FLOP.hit) {
+      const was = j.x;
+      j.x = j.path.landX + landingSlide(j.path, cfg.landing, t + dt - j.landT);
+      if (j.x - was > 0.02 && Math.random() < 0.5) this.kickSand(j.x + 0.2, 1);
+      if (j.path.collapse && !j.flopped && t - j.landT >= FLOP_HIT) {
         // Crumpled: face-first into the sand.
         j.flopped = true;
-        this.kickSand(j.hipX + 0.45 * CONFIG.figure.height + 0.3, 12);
+        this.kickSand(j.x + 0.7 * CONFIG.figure.height, 12);
         navigator.vibrate?.(30);
       }
       if (t - this.stateT > cfg.markHold) this.showMark();
@@ -262,24 +278,23 @@ export class LongJump {
       p.life -= dt;
     }
     this.puff = this.puff.filter((p) => p.life > 0 && p.y > -0.05);
-    let cx = this.state === 'air' || this.state === 'landed' || this.state === 'mark' ? this.jump?.hipX ?? r.x : r.x;
-    const j = this.jump;
-    if (j?.landT != null && t - j.landT > cfg.markPan.delay) {
-      // After landing, pull back to show both the takeoff footprint and the landing mark.
-      cx = (j.x0 + j.markX) / 2 - CONFIG.camera.lead;
-    }
-    this.camera.follow(cx, this.state === 'air' ? this.jump.v * cfg.jump.keepX : r.v, dt);
+    this.camera.follow(this.bodyX(), this.state === 'air' ? this.jump.path.vx0 : r.v, dt);
+  }
+
+  /** Where you are along the runway: in a jump, the point the physics flies. */
+  bodyX() {
+    return this.jump?.x ?? this.runner.x;
   }
 
   land(t) {
     const j = this.jump;
+    j.airFrom = this.airPoseAt(t);
     j.landT = t;
-    const markX = j.path.markX;
-    j.markX = markX;
-    this.mark = j.foul ? { foul: true } : { mark: markX };
-    this.track.marks.push({ x: markX });
-    j.landHipX = j.hipX;
-    this.kickSand(markX, this.cfg.landing.splash); // where the heels go in
+    j.x = j.path.landX;
+    j.y = 0;
+    this.mark = j.path.mark == null ? { foul: true } : { mark: j.path.mark }; // short of the line: no mark
+    this.track.marks.push({ x: j.path.landX });
+    this.kickSand(j.path.landX, this.cfg.landing.splash); // where the heels go in
     navigator.vibrate?.(30);
     this.setState('landed');
   }
@@ -303,7 +318,7 @@ export class LongJump {
     }
     this.setState('mark');
     // Your last jump: up on your feet in the sand, the late hits start (brawl/fieldLateHits.js).
-    if (this.round >= this.cfg.rounds) startFieldLateHits(this, this.jump?.hipX ?? this.runner.x, this.poseFor());
+    if (this.round >= this.cfg.rounds) startFieldLateHits(this, this.bodyX(), this.poseFor());
   }
 
   /** A rival's speed at takeoff after their run-up (same physics as yours). */
@@ -352,7 +367,7 @@ export class LongJump {
         this.track.draw(ctx, view, camera);
         if (!this.refereeFights) this.drawReferee(ctx, view, camera.ppm * this.track.figureScale(1)); // offline he's in the late hits instead
       },
-      x: [-4, 16],
+      x: [-4, 23],
       depth: FIELD_DEPTH,
       zPerM: 1 / FIELD_DEPTH,
     });
@@ -377,69 +392,28 @@ export class LongJump {
 
   // ---------------------------------------------------------------- drawing
 
+  /** Your pose in the air at t: up, or from the moment you stretched. */
+  airPoseAt(t) {
+    const j = this.jump;
+    if (j.stretchT != null && t >= j.stretchT) return longJumpPose.stretch(j.airFrom, t - j.stretchT);
+    return longJumpPose.rise(this.takeoffPose ?? runUpPose(this.runner), t - j.t0);
+  }
+
   poseFor() {
     const now = this.now;
     const r = this.runner;
-    const run = () => runUpPose(r);
-    const P = JUMP_POSES;
-    switch (this.state) {
-      case 'ready': {
-        const s = Math.sin(now * 1.7);
-        return { ...POSES.stand, hipY: POSES.stand.hipY + 0.006 * s, lean: POSES.stand.lean + 0.02 * s };
-      }
-      case 'run':
-        return run();
-      case 'overrun':
-        return r.v > 2 ? run() : lerpPose(run(), POSES.stand, 1 - r.v / 2);
-      case 'air': {
-        // Keyframes traced from the original (see JUMP_POSES). Up to the top:
-        // plant, arch back with the arms overhead, hang.
-        const j = this.jump;
-        const ta = now - j.t0;
-        const rise = ta / (j.apexT - j.t0);
-        let pose = sampleTrack([[0, this.takeoffPose ?? run()], [0.1, P.plant], [0.45, P.arch], [0.9, P.hang]], rise);
-        // Running in the air on the way up (hitch kick): the legs keep cycling, arms stay up.
-        const strides = this.cfg.flight.airStrides;
-        if (strides > 0 && now < j.apexT) {
-          const kick = runPose(r.phase + (now - j.t0) / (j.apexT - j.t0) * strides * Math.PI * 2, 1, 0);
-          const k = Math.sin(Math.PI * clamp(ta / (j.apexT - j.t0), 0, 1)) * 0.85;
-          pose = { ...pose, legs: lerpPose(pose, { ...pose, legs: kick.legs }, k).legs };
-        }
-        if (j.stretchT != null) {
-          // Stretch: knees snap up, jackknife, legs thrust out, heels in.
-          const A = this.cfg.anim;
-          pose = sampleTrack([[0, pose], [A.snap, P.snap], [A.dive, P.dive], [A.glide, P.glide]], now - j.stretchT);
-          pose = lerpPose(pose, P.contact, ease(clamp(1 - (j.t0 + j.path.time - now) / A.contact, 0, 1)));
-        } else {
-          // No stretch (yet): past the top you start to crumple into a ball.
-          pose = lerpPose(pose, P.tuck, ease(clamp((now - j.apexT - 0.05) / 0.25, 0, 1)));
-        }
-        return pose;
-      }
-      default: {
-        // After a run-through foul: just stand.
-        const j = this.jump;
-        if (!j?.landT) return POSES.stand;
-        const age = now - j.landT;
-        const from = this.lastAirPose ?? P.sitSand;
-        if (j.path.collapse) {
-          // Crumpled: land in a crouch, flop forward onto your face, then get up where you lie.
-          let pose = lerpPose(from, P.crouch, ease(clamp(age / 0.08, 0, 1)));
-          pose = lerpPose(pose, P.prone, ease(clamp((age - 0.08) / (FLOP.hit - 0.08), 0, 1)));
-          return lerpPose(pose, { ...POSES.stand, hipX: P.prone.hipX }, ease(clamp((age - FLOP.getUp) / 0.5, 0, 1)));
-        }
-        // Stretched: sit in the splash, roll back with the legs up, sit up, squat, stand.
-        return sampleTrack([
-          [0, from],
-          [0.1, P.sitSand],
-          [0.38, P.rollBack],
-          [0.6, P.rollBack],
-          [0.9, P.sitUp],
-          [1.25, P.squat],
-          [1.65, { ...POSES.stand, hipX: P.squat.hipX }],
-        ], age);
-      }
+    const run = runUpPose(r);
+    if (this.state === 'ready') {
+      const s = Math.sin(now * 1.7);
+      return { ...POSES.stand, hipY: POSES.stand.hipY + 0.006 * s, lean: POSES.stand.lean + 0.02 * s };
     }
+    if (this.state === 'run') return run;
+    const j = this.jump;
+    if (this.state === 'air') return this.airPoseAt(now);
+    if (j?.landT != null) return longJumpPose[j.path.collapse ? 'flop' : 'sit'](j.airFrom, Math.max(0, now - j.landT));
+    // A foul: running on, easing up to a stand.
+    const on = j ? longJumpPose.foul(j.from, run, r.x - j.x0) : run;
+    return r.v > 2 ? on : lerpPose(on, POSES.stand, 1 - r.v / 2);
   }
 
   render(ctx, view) {
@@ -450,19 +424,12 @@ export class LongJump {
     const tall = heightOf(this.player.colors);
     const H = CONFIG.figure.height * pxPerM * tall;
     const air = this.state === 'air';
-    const x = air || this.state === 'landed' || this.state === 'mark' ? this.jump?.hipX ?? this.runner.x : this.runner.x;
+    const x = this.bodyX();
     const ground = tr.toScreen(this.camera, view, x, 1);
     const groundY = ground.y + 4;
     const pose = this.poseFor();
     if (this.state === 'run') this.takeoffPose = pose;
-    let y = groundY;
-    if (air) {
-      // Place the figure so its hips are at the flight height.
-      const hy = this.jump.hipY;
-      const hipScreenY = groundY - (0.5 * CONFIG.figure.height * tall + (hy > 0 ? hy * this.cfg.flight.heightScale : hy * tall)) * pxPerM;
-      y = hipScreenY - pose.hipY * H;
-      this.lastAirPose = pose;
-    }
+    const y = air ? groundY - this.jump.y * pxPerM : groundY; // the poses place the body over the point the physics flies
     // Sand puff behind the figure.
     for (const p of this.puff) {
       const s = tr.toScreen(this.camera, view, p.x, 1);
@@ -534,7 +501,7 @@ export class LongJump {
     ru.drawTargets(ctx, now, this.state === 'ready' || this.state === 'run');
     if (this.state === 'run' && ru.blinkOn(now, this.cfg.blink)) ru.drawOrange(ctx);
     const j = this.jump;
-    if (this.state === 'air' && now >= j.apexT && j.stretchT == null && now - j.apexT < this.cfg.stretch.window) ru.drawOrange(ctx);
+    if (this.state === 'air' && now >= j.apexT && j.stretchT == null && !j.early) ru.drawOrange(ctx);
     ru.drawRings(ctx, now);
   }
 
@@ -579,16 +546,14 @@ export class LongJump {
     if (m.foul) text(ctx, 'FOUL', cx, 150, { size: 60, color: '#ff4b3e', shadow: true });
     else text(ctx, `${m.mark.toFixed(2)} m`, cx, 150, { size: 60, color: '#fff', shadow: true });
     const j = this.jump;
-    if (j && !m.foul) {
-      const gap = -j.x0;
-      const stretch = j.stretchT == null ? 'no stretch' : `stretch ${Math.round(j.stretchK * 100)}%`;
-      const detail = `took off ${(gap * 100).toFixed(0)} cm before the line · ${stretch}`;
-      text(ctx, detail, cx, 192, { size: 14, weight: 500, color: 'rgba(255,255,255,0.75)', maxWidth: w - 30 });
-    } else if (j && m.foul) {
-      text(ctx, `over the line by ${(j.x0 * 100).toFixed(0)} cm`, cx, 192, { size: 14, weight: 500, color: 'rgba(255,255,255,0.75)' });
-    } else {
-      text(ctx, 'ran through without jumping', cx, 192, { size: 14, weight: 500, color: 'rgba(255,255,255,0.75)' });
+    const cm = (x) => ((Math.abs(x) * 100) / this.cfg.metre).toFixed(0); // in metres of jump, like the mark
+    let detail = 'ran through without jumping';
+    if (j?.foul) detail = `over the line by ${cm(j.x0)} cm`;
+    else if (j) {
+      const stretch = j.early ? 'stretched too early' : j.stretchT == null ? 'no stretch' : `stretch ${Math.round(j.stretchK * 100)}%`;
+      detail = m.foul ? 'came down short of the line' : `took off ${cm(j.x0)} cm before the line · ${stretch}`;
     }
+    text(ctx, detail, cx, 192, { size: 14, weight: 500, color: 'rgba(255,255,255,0.75)', maxWidth: w - 30 });
     // Standings: everyone's best so far.
     const all = [this.player, ...this.rivals].map((a) => ({ a, b: this.best(a) }));
     all.sort((p, q) => (q.b ?? -1) - (p.b ?? -1));

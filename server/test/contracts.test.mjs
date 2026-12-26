@@ -113,7 +113,7 @@ test('standards come from the boards the server keeps, not from marks in your sa
   s.g.docs.set(`${base}/progress/u1`, Object.fromEntries(Object.entries({ beaten: { highschool: { tournament: true } }, top: { sprint100: [{ mark: 8.5 }], longjump: [{ mark: 10 }] }, v: 1 }).map(([k, v]) => [k, rest(v)])));
   const open = await s.call('contract', { action: 'open', tz: UTAH });
   assert.deepEqual(open.offers.map((o) => [o.tier, o.met]), [['scholarship', []]]);
-  s.g.docs.set(`${base}/leaderboards/longjump/runs/u1`, { name: rest('Kai'), mark: rest(7.1), v: rest(1) });
+  s.g.docs.set(`${base}/leaderboards/longjumpv2/runs/u1`, { name: rest('Kai'), mark: rest(7.1), v: rest(1) });
   assert.deepEqual((await s.call('contract', { action: 'open', tz: UTAH })).offers[0].met, ['longjump']);
 });
 

@@ -281,7 +281,7 @@ function ljPlayer(rate, aim, sd, delay) {
   const jumps = Array.from({ length: LJ.rounds }, () => {
     const takeoffX = -v * gauss(aim, sd);
     if (takeoffX > 0) return null;
-    return jumpMark({ takeoffX, v, stretchDelay: delay }, LJ);
+    return jumpMark({ takeoffX, v, stretchDelay: delay }, LJ); // null: down short of the line, a foul too
   });
   const ok = jumps.filter((j) => j != null);
   return { best: ok.length ? Math.max(...ok) : 0, fouls: jumps.length - ok.length };

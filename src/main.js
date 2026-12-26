@@ -10,6 +10,7 @@ import { preloadSprites } from './athletes/sprites.js';
 import { takeInviteLink } from './online/squads.js';
 import { openInvite } from './scenes/inviteScreen.js';
 import { loadFonts } from './core/ui.js';
+import { newerRelease, updateTo, updateOnReturn } from './core/update.js';
 import * as audio from './core/audio.js';
 import { flow } from './flow.js';
 import { EVENTS, SPECIAL_EVENTS } from './events/registry.js';
@@ -21,6 +22,9 @@ import './online/balance.js'; // the economy's numbers as the server last sent t
 if (canTune()) loadOverrides();
 preloadSprites(CHARACTERS);
 
+// Is there a newer release than the one this phone has saved? (Asked while the rest loads.)
+const newer = newerRelease();
+
 // Opened from a squad invite: the invite screen, over the Squad tab.
 const invite = takeInviteLink();
 
@@ -29,6 +33,13 @@ const signingIn = finishGoogleSignIn();
 
 // The menus' fonts, before the first frame, so the canvas never draws (and measures) the fallback.
 await loadFonts();
+
+// Then start in it, not this one (core/update.js), unless a sign-in or an invite is under way. A slow answer doesn't hold you up.
+const release = signingIn || invite ? null : await Promise.race([newer, new Promise((done) => setTimeout(done, 1500))]);
+if (release) {
+  await updateTo(release);
+  await new Promise(() => {}); // reloading
+}
 
 const game = new Game(document.getElementById('game'));
 audio.init(); // the music and the crowd, from the first touch (core/audio.js)
@@ -44,6 +55,8 @@ if (!isOnboarded()) {
   const demoEv = !invite && !signingIn && [...EVENTS, ...SPECIAL_EVENTS].find((e) => e.id === demo);
   if (demoEv) flow.demo(game, demoEv);
 }
+
+updateOnReturn(() => game.scene instanceof HomeScene);
 
 // Handy from the desktop devtools console.
 window.game = game;

@@ -6,6 +6,12 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.29.1 — Updates show up at once
+- **The game looks for a newer release** as it opens, and when you come back to it on
+  the home screen, and reloads into it (`core/update.js`). GitHub Pages lets a phone
+  reuse its saved page for 10 minutes, even if you close the app, so a new release
+  could take that long to appear.
+
 ## 1.29.0 — A proper vault pit
 The pole vault's landing pit is redrawn (`vaultArena.js`), in each venue's own colors.
 Same size and place: vaults, heights and landings are unchanged.

@@ -13,8 +13,9 @@ cycling time trial under Special Events.
 
 Open https://zacherikson.github.io/track-and-field/ in your phone's browser and
 turn the phone sideways. Every push to `master` republishes it through
-[`.github/workflows/pages.yml`](.github/workflows/pages.yml); Pages caches files
-for about 10 minutes, so reload after that to get a new build.
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml); Pages lets
+phones reuse the page for 10 minutes, so the game checks for a newer build as it opens
+and reloads into it (`src/core/update.js`).
 
 **One-time setup:** in the repo's **Settings → Pages → Build and deployment**, set
 **Source** to **GitHub Actions**. On a free GitHub plan Pages only publishes

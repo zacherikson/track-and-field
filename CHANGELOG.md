@@ -6,6 +6,11 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.31.1 — Measured from the dent
+- **Long jump:** the dent in the sand starts right on the line at your mark, as a real jump is
+  measured (to the nearest break in the sand). It was drawn starting 0.3 m short of it. Looks
+  only: marks are unchanged.
+
 ## 1.31.0 — Lines to beat, and a proper landing in the sand
 ### The sand
 The long jump's landing is redrawn (`render/sand.js`). Looks and sound only: jumps, marks

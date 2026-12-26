@@ -84,17 +84,19 @@ export function drawRaked(ctx, at, [l, r], pit, [z0, z1], sand) {
   }
 }
 
+const NEAR_HEAP = 0.5; // how far the heap reaches back past the heels, x its width: under half a line to beat
+
 /** Scooped-out troughs with soft, heaped edges, run together where they overlap. `dents`: [x0, x1 (m), half (depth either side of the middle)]. */
 function hollows(ctx, at, dents, sand, seed) {
   const layer = (grow, dy, k) => dents.forEach((d, i) => shape(...d, grow, dy, k, seed + i * 9));
   const shape = (x0, x1, half, grow, dy, k, seed) => {
-    const a = x0 - grow * 1.5;
+    const a = x0 - grow * (grow > 0 ? NEAR_HEAP : 1.5); // hardly any behind you: that's the edge a jump is measured to
     const b = x1 + grow * 2.5; // most of it is pushed ahead of you
     const xs = [0, 0.02, 0.06, 0.12, 0.2].map((d) => a + d);
     for (let x = Math.ceil((a + 0.21) / 0.12) * 0.12; x < b - 0.21; x += 0.12) xs.push(x);
     xs.push(...[0.2, 0.12, 0.06, 0.02, 0].map((d) => b - d));
     const h = (x, s) => {
-      const e = clamp(Math.min(x - a, b - x) / 0.3, 0, 1); // rounded ends
+      const e = clamp(Math.min((x - a) / 0.16, (b - x) / 0.3), 0, 1); // rounded ends, blunter where the heels went in
       return (half + grow) * Math.sqrt(e * (2 - e)) * (0.62 + 0.5 * wobble(x, 2.2, s) + 0.26 * wobble(x, 7, s + 20));
     };
     const top = xs.map((x) => at(x, MID + h(x, seed)));
@@ -120,11 +122,12 @@ function hollows(ctx, at, dents, sand, seed) {
 }
 
 /**
- * What a landing dug. `m`: { x: where the heels went in, x1: how far the slide
+ * What a landing dug, starting right on the mark (as a real jump is measured: to the nearest
+ * break in the sand). `m`: { x: where the heels went in, x1: how far the slide
  * has got, face: [from, to] of a body flat in it (or null) }, in m.
  */
 export function drawDug(ctx, at, pit, m, sand) {
-  const x0 = Math.max(pit.from + 0.1, m.x - 0.22);
+  const x0 = Math.max(pit.from, m.x);
   const x1 = Math.min(pit.to - 0.15, m.x1 ?? m.x + 0.25);
   const seed = Math.round(m.x * 100);
   const dents = [[x0, x1, 0.078]];

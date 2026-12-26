@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../src/config.js';
-import { SandSpray } from '../src/render/sand.js';
+import { SandSpray, drawDug } from '../src/render/sand.js';
 import { landingSlide } from '../src/events/longJumpRules.js';
 import { both } from './helpers/rig.mjs';
 import * as S from './helpers/scenes.mjs';
@@ -57,4 +57,15 @@ test('a new round starts on raked sand', () => {
   const { sc } = land(1.3, true);
   sc.startRound();
   assert.deepEqual([sc.track.marks, sc.track.specks, sc.sand.grains], [[], [], []]);
+});
+
+test('the dent starts on the mark: its near edge hides under the line drawn there', () => {
+  const HALF_LINE = 0.045; // m (runway.js drawLines)
+  for (const face of [null, [10.3, 11.6]]) {
+    const xs = [];
+    const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+    drawDug(ctx, (x) => (xs.push(x), { x, y: 0 }), { from: 5, to: 20 }, { x: 10, x1: 11, face }, '#e8d8a8');
+    const near = Math.min(...xs);
+    assert.ok(near <= 10 && near > 10 - HALF_LINE, `${near}`);
+  }
 });

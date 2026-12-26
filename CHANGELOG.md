@@ -6,6 +6,66 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.26.0 — The original's hurdles and vault
+The hurdles run by Playman Summer Games 3's rules and course (our own code,
+built from how the original behaves). You still tap numbered buttons 1, 2, 3.
+Race times match a tick-by-tick model of the original's: usually within 0.06 s.
+- **The course is the original's:** 7 hurdles, the first at 10 m and then every
+  15 m, over 120 m (was 13.72 m, 12.9 m and 110 m). It's still called the 110m.
+- **Speed is your last ten gaps,** as in the 100m since 1.24.0, with each second
+  under full worth less (0.694 m/s, not 0.893) until the last hurdle. The slowest
+  you run is 7.8 m/s. With a set done, your speed holds to the next takeoff.
+- **The next set appears as you pass over the hurdle,** not at takeoff. The
+  moment in the air counts in your gap, so the first tap of a set matters
+  most: past about 0.53 s to find the 1, every time, a race is 1.4 s slower.
+  That steep penalty is the original's, kept on purpose.
+- **A trip is a price, not a brake:** each mistake puts 0.52 s back into your
+  oldest gaps (about 0.36 m/s) and you win it back as they drop out. A set you
+  don't finish is one mistake. You used to brake at 15 m/s² for 0.4 s. A clean
+  hurdle costs nothing (was 0.3 m/s).
+- **Times** (tools/simulate.mjs): casual 14.09 → 14.39 s, good 12.34 → 12.49,
+  expert 11.63 → 11.91, a perfect machine 11.20 → 11.45. Mistakes cost less.
+- **Rivals** (`hurdles110.ai`): High School set [0.65, 0.96] → [0.66, 0.96], taps
+  [0.25, 0.36] → [0.27, 0.4]; Collegiate [0.55, 0.78] → [0.57, 0.8], [0.21, 0.3] →
+  [0.22, 0.31]; Pro [0.42, 0.56] → [0.39, 0.51], [0.16, 0.22] → [0.15, 0.2]: as
+  hard for the same player as before.
+- **Points and contract standards** follow: 12.5 s is worth 900, 11.45 s 1200;
+  standards 14.7 / 13.65 / 12.0 → 14.9 / 13.9 / 12.25 s.
+- **The hurdles start a new board,** `hurdles110v2` (`events/boardKeys.js`):
+  online, your best, top five and ghost. The old marks are kept, unread, under
+  `hurdles110`. A best tournament's old hurdles ghost stays saved but isn't
+  raced: it ran the old course.
+- **Phones on an old version** can't put old-rules times on it: a restarted
+  board is posted to by its key (`postName`), which they don't know, so their
+  hurdles times (and vaults, below) are refused and nothing is written. Their
+  other events post as before. A new phone that reaches the server before it's updated is refused
+  too, not filed on the old board: its time waits on the phone and goes up
+  next time you're at the menu (`online/bests.js`).
+
+**The pole vault moves and falls like the original's** (our own code, from its
+rules, checked against a tick-by-tick model of them and a recording):
+- **The pole is measured the original's way:** a quick estimate that reads up to
+  3% short at an angle, rounded down with the speeds. The hands rise in small
+  steps and the tip keeps its last downward speed at the plant. Heights drop
+  about 5% for the same vault: casual 5.67 → 5.37 m, good 6.45 → 6.13, expert
+  7.06 → 6.74, a perfect machine 7.23 → 6.88. Of 7,275 vaults tried, 99.7% are
+  within 3 cm of the model, the worst 11 cm (it was 86 before the rounding).
+  `physics.pole.length` 5.04 → 5.0390625, and other constants to their exact values.
+- **On the pole your pose follows your height,** not the clock: slung back low,
+  a handstand at the top, curling back up if you hang on and sink.
+- **Press early and you lunge in** with the pole driven down and a small hop.
+- **Way too early, hung on too long, or let go before the plant:** the pole throws
+  you where the physics says; you land on your back, roll and get up. A new
+  reason, "planted too early". A run-through is as before.
+- **Off the pole** you turn face down over 0.6 s and come down pose by pose with
+  your height. The dropped pole falls, bounces and slides by itself.
+- **Points and contract standards** follow: 6.15 m is worth 900 (was 6.45), 6.9 m
+  1200 (was 7.25); standards 4.7 / 6.0 / 6.95 → 4.45 / 5.75 / 6.55 m. Rivals
+  vault by the same physics, so they drop with you.
+- **The vault starts a new board,** `polevaultv3`, empty everywhere like the
+  hurdles': the higher marks of 1.25.0 don't compare. They're kept, unread,
+  under `polevaultv2`, and phones on an old version can't post to the new one.
+
 ## 1.25.0 — The original's vault heights
 Now that everyone runs at the original's speeds, the pole vault shows its
 heights too.

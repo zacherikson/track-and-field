@@ -89,6 +89,20 @@ export function setBest(eventId, value, lowerIsBetter = true) {
   progressChanged();
 }
 
+/** A best the server couldn't take yet (online/bests.js waitToPost), or null. */
+export function getUnposted(eventId) {
+  return load().unposted?.[boardKey(eventId)] ?? null;
+}
+
+export function setUnposted(eventId, mark) {
+  const data = load();
+  if ((data.unposted?.[boardKey(eventId)] ?? null) === mark) return;
+  data.unposted ??= {};
+  if (mark == null) delete data.unposted[boardKey(eventId)];
+  else data.unposted[boardKey(eventId)] = mark;
+  save(data);
+}
+
 /** Records a result; returns true if it is a new personal best. `lowerIsBetter` for timed events. */
 export function submitBest(eventId, value, lowerIsBetter = true) {
   const data = load();

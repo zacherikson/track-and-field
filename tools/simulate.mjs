@@ -9,7 +9,7 @@ import { Runner } from '../src/athletes/runner.js';
 import { Hurdler } from '../src/athletes/hurdler.js';
 import { AIController } from '../src/athletes/ai.js';
 import { StrideTargets } from '../src/events/strideTargets.js';
-import { ButtonSet, HurdleRun, HurdleAI, hurdlePositions } from '../src/events/hurdleRules.js';
+import { ButtonSet, HurdleRun, HurdleAI, hurdlePositions, stepHurdles } from '../src/events/hurdleRules.js';
 import { jumpMark, rivalJump } from '../src/events/longJumpRules.js';
 import { vaultWith, rivalVault, plantX, zoneX } from '../src/events/poleVaultRules.js';
 import { throwMark, rivalThrow } from '../src/events/javelinRules.js';
@@ -196,7 +196,7 @@ function hurdleRace({ react, gap, err = 0.02, recover = 0.15 }) {
   let nextT = queue.shift();
   let t = 0;
   while (t < 60) {
-    if (HD - r.x <= HC.dipPromptDistance) r.carry();
+    if (HD - r.x <= DIP.promptDistance) r.carry();
     if (r.mode === 'carry' && HD - r.x <= r.idealDipDistance()) r.lean();
     while (nextT != null && nextT < t + STEP && r.mode === 'run' && !set.done) {
       const slot = set.slots.indexOf(set.next);
@@ -205,14 +205,11 @@ function hurdleRace({ react, gap, err = 0.02, recover = 0.15 }) {
       nextT = set.done ? null : res === 'miss' ? nextT + recover : queue.length ? nextT + queue.shift() : nextT + gap;
     }
     r.update(STEP, t);
-    const hop = run.update(r, t + STEP, set.faults);
-    if (hop) {
-      if (hop.last) set.stop();
-      else {
-        set.start(t + STEP);
-        queue = plan(t + STEP);
-        nextT = queue.shift();
-      }
+    const hop = stepHurdles(run, r, set, t + STEP);
+    if (hop?.at === 'takeoff') nextT = null;
+    else if (hop) {
+      queue = plan(t + STEP);
+      nextT = queue.shift();
     }
     const cross = r.crossing(HD, t, STEP);
     if (cross != null) return { time: cross, trips: run.trips, misses: set.misses };
@@ -223,17 +220,16 @@ function hurdleRace({ react, gap, err = 0.02, recover = 0.15 }) {
 
 function hurdleAiRace(level) {
   const r = new Hurdler(hurdleParams(), undefined, HC.startX);
-  const lv = { ...CONFIG.ai[level], ...HC.ai[level], missSpeedLoss: HC.missSpeedLoss };
+  const lv = { ...CONFIG.ai[level], ...HC.ai[level] };
   const ai = new HurdleAI(r, lv);
   const run = new HurdleRun(HPOS, HC.clear);
   ai.go(0);
   let t = 0;
   while (t < 60) {
-    if (HD - r.x <= HC.dipPromptDistance) r.carry();
+    if (HD - r.x <= DIP.promptDistance) r.carry();
     ai.update(t, STEP, r.x / HD, HD - r.x);
     r.update(STEP, t);
-    const hop = run.update(r, t + STEP, ai.faults);
-    if (hop) hop.last ? ai.stop() : ai.start(t + STEP);
+    stepHurdles(run, r, ai, t + STEP);
     const cross = r.crossing(HD, t, STEP);
     if (cross != null) return cross;
     t += STEP;

@@ -1,5 +1,5 @@
 import { formatMark } from '../events/registry.js';
-import { counts, posted } from './bests.js';
+import { counts, posted, waitToPost } from './bests.js';
 import { submitMark, isSignedIn } from './firebase.js';
 import { noteTopMark } from './worldRecords.js';
 
@@ -31,6 +31,8 @@ export function postMark(board, mark, ghost, onStatus) {
     })
     .catch((err) => {
       console.warn('mark not posted', err);
+      if (err?.code === 'old-version') return onStatus('Not posted: this is an old version of the game. Reload it');
+      if (waitToPost(board, mark, err)) return onStatus('The leaderboard is being updated: your mark goes up soon');
       onStatus(`Online leaderboard unavailable${err?.code ? ` (${err.code})` : ''}`);
     });
 }

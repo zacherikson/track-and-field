@@ -35,7 +35,7 @@ export const CONFIG = {
   /**
    * RUNNER PHYSICS (athletes/runner.js has the whole story): the original's
    * running model, shared by the 100m, the relay and the field events' run-ups,
-   * player and AI alike. The hurdles have their own pace (hurdles110.runner).
+   * player and AI alike. The hurdles change a little of it (hurdles110.runner).
    *
    * Your speed comes straight from the gaps between your last `gaps` strides:
    *   speed = baseSpeed + gain x (gaps x maxGap - the total of your gaps)
@@ -142,53 +142,37 @@ export const CONFIG = {
   },
 
   /**
-   * 110m HURDLES, from footage of the original. Shares the 100m's start,
-   * countdown and lean; only the differences live here (the event merges this
-   * over sprint100). At GO and at every hurdle a new set of three numbered
-   * buttons appears in shuffled slots: tap 1-2-3. How fast you clear a set sets
-   * your pace until the next hurdle (see hurdleRules.js).
+   * 110m HURDLES, the original's rules and course (events/hurdleRules.js,
+   * athletes/hurdler.js). Shares the 100m's start, countdown and lean; only the
+   * differences live here (the event merges this over sprint100). At GO and over
+   * every hurdle a new set of three numbered buttons appears in shuffled slots:
+   * tap 1-2-3. Every running number is the original's.
    */
   hurdles110: {
-    distance: 110,
-    dipPromptDistance: 17, // m: the lean zone starts just after the last hurdle's landing
+    distance: 120, // m: the original's 110m Hurdles is run over 120 of its metres
     bannerY: 215, // READY / GET SET / GO! sit below the button row
     maxRaceTime: 30,
     runner: {
-      // The hurdles' own pace (athletes/hurdler.js), until they follow the original's too.
-      // Pace = your taps within a set (reaction to the new set, then the two
-      // taps after it), smoothed across sets.
-      cadenceForTopSpeed: 4.6, // taps/s for full speed
-      speedCurve: 0.5,
-      topSpeed: 10.2, // m/s
-      cadenceSmoothing: 0.35, // each set counts: a quick set speeds you up right away
-      minSpeed: 7.0, // m/s: your speed on the first tap, and the slowest you run after it (stumbles can dip below it briefly)
-      startPace: 4.5, // taps/s your pace is assumed to be on the first tap
-      accelMax: 10.0, // m/s^2 from standstill
-      accelFalloff: 0.72, // accel shrinks by this fraction as speed approaches topSpeed
-      coastDecel: 4.5, // m/s^2 lost when your pace is below what your speed needs
-      idleGrace: 1.2, // a gap must exceed this x your usual interval before it slows you
-      maxIntervalForAvg: 0.6, // s; long pauses count as this, so you recover quickly
+      gain: 0.694444, // m/s for every second your last ten gaps are under full (the 100m's is 0.892857)
+      runInGain: 0.892857, // the same, from the last hurdle to the line
     },
     hurdles: {
-      count: 7, // the original has 7 (one every ~1.4 s), not the real 10
-      first: 13.72, // m from the start line
-      spacing: 12.9, // m
+      count: 7,
+      first: 10, // m from the start line
+      spacing: 15, // m (the last is 20 m from the line, where the lean pads show)
       height: 1.067, // m (drawing only)
     },
     clear: {
-      takeoff: 2.1, // m before the hurdle where the hop starts (and the next set appears)
-      landing: 1.4, // m after it where the hop ends
-      cleanLoss: 0.3, // m/s lost clearing a hurdle cleanly
-      minSpeed: 4.0, // m/s: slower than this at takeoff and you trip
-      tripFaults: 1, // any fault (a wrong number, or a button not tapped in time) trips you at the hurdle
+      takeoff: 1.797, // m before the hurdle: the set you had is judged, and there's nothing to tap until you're over it
+      landing: 1.4, // m after it where the hop ends (looks only)
+      missGap: 0.5208, // s each mistake puts back into your oldest gaps at the hurdle: about 0.36 m/s
       trip: {
-        hit: 0.2, // s from takeoff to catching the hurdle
-        stumble: 0.4, // s staggering forward, arms flailing, braking
+        // Looks only: the mistakes are what slow you.
+        hit: 0.15, // s from takeoff to catching the hurdle
+        stumble: 0.4, // s staggering forward, arms flailing
         recover: 0.25, // s to get back into your running form
-        decel: 15, // m/s^2 you lose while stumbling (no sudden speed drop: you brake, then build up again)
       },
     },
-    missSpeedLoss: 0, // m/s lost on the spot for a wrong number: none, the trip at the next hurdle is the penalty (and you lose that stride)
     buttons: {
       slotsX: [0.16, 0.5, 0.84], // slot centres as a fraction of screen width (hit zones are the thirds)
       y: 0.25, // fraction of screen height
@@ -197,10 +181,11 @@ export const CONFIG = {
     },
     // Rivals read a new set in `setReact` s, then tap `tapGap` s apart (their
     // reaction to the gun, miss chance, jitter and lean timing come from CONFIG.ai).
+    // Set so each level is as hard for the same player as before (tools/simulate.mjs).
     ai: {
-      highschool: { setReact: [0.65, 0.96], tapGap: [0.25, 0.36] }, // typical rival about 15.6s
-      collegiate: { setReact: [0.55, 0.78], tapGap: [0.21, 0.3] }, // typical rival about 14.3s
-      pro: { setReact: [0.42, 0.56], tapGap: [0.16, 0.22] }, // typical rival about 12.5s
+      highschool: { setReact: [0.66, 0.96], tapGap: [0.27, 0.4] }, // typical rival about 15.0 s
+      collegiate: { setReact: [0.57, 0.8], tapGap: [0.22, 0.31] }, // about 14.3 s
+      pro: { setReact: [0.39, 0.51], tapGap: [0.15, 0.2] }, // about 12.4 s
     },
   },
 
@@ -494,36 +479,41 @@ export const CONFIG = {
       tick: 1 / 32,
       gravity: 10.9375, // m/s²
       // length: m from the tip to the top hand, straight. spring: 1/s², the push back per m of bend.
-      pole: { length: 5.04, spring: 16 },
+      // free: once nobody holds it (for show). gravity: m/s² on its two ends; spring: 1/s, how hard they
+      // push back to its length; hitting the ground, an end keeps `bounce` of its speed upward and
+      // `slide` along it, and flicks the other end up by `kick` of it.
+      // calm: the same once you've come to rest, and the speed it keeps a step lying (drag) or not (drift).
+      pole: { length: 5.0390625, spring: 16, free: { gravity: 21.875, spring: 4, bounce: 0.47, slide: 0.31, kick: 0.78 }, calm: { bounce: 0.35, kick: 0.586, drag: 0.39, drift: 0.9 } },
       // Through the plant zone. lift: m your hands are above your body, carried low at the start of
-      // the zone and rising to overhead at the plant (all the way up the moment you press). angle,
+      // the zone and rising to overhead at the plant, in steps of the third number (all the way up
+      // the moment you press). angle,
       // reach: the tip comes down a straight line to the box from `reach` m out along `angle`
       // (rad above level) from your hands. drive: m/s² the tip is driven down once you press.
-      carry: { lift: [0.78125, 1.953125], angle: 0.8956, reach: 4.4997, drive: 32.8125 },
+      carry: { lift: [0.78125, 1.953125, 0.015625], angle: 0.8956, reach: 4.4997, drive: 32.8125 },
       // ENERGY: your speed into the zone above `floor` m/s. It's what the release turns into height.
       energy: { floor: 7.8125 },
       // The plant press. perfect: m short of the box the tip can be and cost nothing; earlyCost:
       // m/s of energy lost for every m further out. hop: m/s up as you jump (and the least speed
       // you take onto the pole).
-      press: { perfect: 0.3662, earlyCost: 2, hop: 1.953125 },
+      press: { perfect: 0.3662109375, earlyCost: 2, hop: 1.953125 },
       // Pressed only after the plant (stopped against the pole): you swing at least `swing` m/s,
       // or your speed plus `push`, lifted `lift` m/s.
-      late: { swing: 6.1035, push: 1.4648, lift: 2.4414 },
+      late: { swing: 6.103515625, push: 1.46484375, lift: 2.44140625 },
       // On the pole, held. For the first steerTicks steps, with your hands above steerAbove m, they're
       // steered over the top of the pole (damp: share of forward speed lost a step; steer: 1/s² toward
       // the tip); after that they slow by `drag` m/s². The pole bends until it starts to straighten,
       // or bendTicks steps. follow: as it straightens your body trails your hands: a step keeps
       // follow[0] of its climb, plus follow[1]/s × how far below your hands it is (follow[2] above).
-      swing: { steerTicks: 31, steerAbove: 1.8311, damp: 0.1953, steer: 16, drag: 4.6875, bendTicks: 93, follow: [0.5859, 28.75, 4.75] },
+      swing: { steerTicks: 31, steerAbove: 1.8310546875, damp: 0.1953125, steer: 16, drag: 4.6875, bendTicks: 93, follow: [0.5859375, 28.75, 4.75] },
       // Letting go. Up: kick × (energy − kickFloor) m/s, never less than none. Forward: at least
       // reach/s × how far short of the bar you are. toss: m/s the pole goes back toward the runway.
-      release: { kick: 1.25, kickFloor: 1.3184, reach: 1.25, toss: 2.4414 },
+      release: { kick: 1.25, kickFloor: 1.318359375, reach: 1.25, toss: 2.44140625 },
       // Your vault: the lowest your body is within `half` m of the bar (uprightX), × markScale.
-      bar: { half: 0.1526 },
+      bar: { half: 0.152587890625 },
       // In the air. matDrag: forward speed kept a step past the bar, and twice as far. bounce: m/s
       // back and up off the front of the mat, short of the bar. falling: m/s down that counts as
       // falling. restBelow: m; at rest under this height you've stopped.
-      air: { matDrag: [250 / 256, 240 / 256], bounce: [2.9297, 5.8594], falling: 0.9766, restBelow: 0.9918 },
+      air: { matDrag: [250 / 256, 240 / 256], bounce: [2.9296875, 5.859375], falling: 0.9765625, restBelow: 0.9918212890625 },
       // The mark for a body height over the bar: the original's share of it. Same speed into the
       // zone, same timing, and you vault what you would there (within about 2% on a clean one).
       markScale: 0.7665,
@@ -532,7 +522,7 @@ export const CONFIG = {
     // you push off the pole and fly forward to the bar, leaving the pole behind; the mat starts
     // just past the box.
     mat: { from: 0.7227, to: 6.5, height: 0.957 }, // m past the box (the physics lands on it)
-    uprightX: 1.9531, // m past the box: the bar (the physics measures your height over it)
+    uprightX: 1.953125, // m past the box: the bar (the physics measures your height over it)
     // The crossbar, as in the original: it waits at `rest` m, then rises with
     // your hips once you're up the pole and stops at the height you clear.
     // Every attempt starts from `rest` again (your best doesn't set it).

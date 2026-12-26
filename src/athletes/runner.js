@@ -2,7 +2,7 @@ import { CONFIG } from '../config.js';
 
 /**
  * Runner physics shared by the running events (100m, relay, the field events'
- * run-ups; the hurdles have their own pace, hurdler.js). Player and AI both
+ * run-ups; the hurdles build on it, hurdler.js). Player and AI both
  * drive a Runner only through `stride(t)` (one correct input = one stride) and
  * `stumble()`, so the physics is identical for everyone (but the mashing rule).
  *
@@ -173,17 +173,21 @@ export class Runner {
 
   /** A wrong input at time t: `gap` s goes back into your oldest gaps. */
   stumble(missGap, t = this.clock) {
-    let gap = missGap;
     if (this.started && this.mode === 'run' && !this.finished) {
       this.countTo(t);
       this.pressed(t);
-      for (let i = this.gaps.length - 1; i >= 0 && gap > 0; i--) {
-        const add = Math.min(gap, this.p.maxGap - this.gaps[i]);
-        this.gaps[i] += add;
-        gap -= add;
-      }
+      this.lengthen(missGap);
     }
     this.onEvent?.('stumble', t, missGap);
+  }
+
+  /** Puts `gap` s back into your oldest gaps. */
+  lengthen(gap) {
+    for (let i = this.gaps.length - 1; i >= 0 && gap > 0; i--) {
+      const add = Math.min(gap, this.p.maxGap - this.gaps[i]);
+      this.gaps[i] += add;
+      gap -= add;
+    }
   }
 
   /** The steady tapping rate (taps/s) your speed is worth. */

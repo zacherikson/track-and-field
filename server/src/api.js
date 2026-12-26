@@ -1,4 +1,4 @@
-import { boardKey, boardOf } from '../../src/events/boardKeys.js';
+import { boardKey, boardOf, readPostName } from '../../src/events/boardKeys.js';
 import { verifyToken } from './auth.js';
 import { changeWallet, readWallet, hasAdmin, getDocs, setDocs } from './firestoreAdmin.js';
 import { allOffers } from './shopStore.js';
@@ -66,7 +66,7 @@ import { liveOffers, cantBuy, purchase } from '../../src/economy/shop.js';
  *                  your username, its recording with it. 'rename': your username, as it is now, on
  *                  all your entries.
  *                  → { improved, best } | { renamed }
- *                  (refused: 409 { error: 'implausible' | 'bad-ghost' | 'replay' | 'bad-mark' | 'no-name' })
+ *                  (refused: 409 { error: 'implausible' | 'bad-ghost' | 'replay' | 'bad-mark' | 'no-name' | 'old-version' })
  *
  * Each player may only call each of these so often (limiterCore.js: 429 { error: 'slow-down' } past
  * it), and a mark the server turns down is noted in the audit trail (audit.js).
@@ -213,8 +213,9 @@ async function mark(env, uid, body, deps) {
       await set(env, stale.map((id) => ({ path: `leaderboards/${boardKey(id)}/runs/${uid}`, data: { name }, only: ['name'] })));
       return json({ renamed: stale.length });
     }
-    const checked = checkMark(body?.board, body?.mark, body?.ghost ?? null);
-    const id = body.board;
+    const { id, old } = readPostName(body?.board);
+    if (old) return json({ error: 'old-version' }, 409); // run under the old rules: nothing is written, on either board
+    const checked = checkMark(id, body?.mark, body?.ghost ?? null);
     const entry = `leaderboards/${boardKey(id)}/runs/${uid}`;
     const prev = (await get(env, [entry]))[0]?.mark;
     if (typeof prev === 'number' && !beats(checked.board, checked.mark, prev)) return json({ improved: false, best: prev });

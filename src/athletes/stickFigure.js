@@ -341,6 +341,13 @@ export const VAULT_POSES = {
   carryHand: { x: -0.04, y: 0.3 },
   plantHand: { x: 0.06, y: -0.32 },
   plantArms: [{ upper: 2.9, fore: 2.75 }, { upper: 2.7, fore: 2.55 }], // both hands up to the pole
+  // Pressed early: gliding in on a deep lunge, front knee up, back leg trailing, hands overhead
+  // with the pole already driven down (poleVault.js).
+  lunge: {
+    hipX: 0, hipY: -0.42, lean: 0.12,
+    legs: [{ thigh: 1.35, shin: 0.05, toe: 0 }, { thigh: -0.35, shin: -1.0, toe: 0.4 }],
+    arms: [{ upper: 2.9, fore: 2.75 }, { upper: 2.7, fore: 2.55 }],
+  },
   // Mirrored from here (flip: true).
   turn: {
     flip: true, hipX: 0, hipY: 0, lean: 2.4,
@@ -356,6 +363,18 @@ export const VAULT_POSES = {
     flip: true, hipX: 0, hipY: 0, lean: 1.2,
     legs: [{ thigh: -0.4, shin: 0.1, toe: 0.3 }, { thigh: -0.6, shin: -0.05, toe: 0.3 }],
     arms: [{ upper: 0.3, fore: 0.5 }, { upper: 0.15, fore: 0.35 }],
+  },
+  // Past the bar: upright, arms still up, feet under you.
+  upright: {
+    flip: true, hipX: 0, hipY: 0, lean: 0.3,
+    legs: [{ thigh: 0.2, shin: -0.45, toe: 0.2 }, { thigh: 0, shin: -0.7, toe: 0.2 }],
+    arms: [{ upper: 1.9, fore: 2.5 }, { upper: 1.6, fore: 2.3 }],
+  },
+  // Thrown off the pole short of the mat: upright facing back, knees tucked, sinking.
+  tumble: {
+    flip: true, hipX: 0, hipY: -0.36, lean: 0.2,
+    legs: [{ thigh: 1.0, shin: -0.9, toe: 0.3 }, { thigh: 0.5, shin: -1.2, toe: 0.4 }],
+    arms: [{ upper: 1.3, fore: 2.0 }, { upper: 0.9, fore: 1.6 }],
   },
   drop: {
     flip: true, hipX: 0, hipY: 0, lean: -0.3,
@@ -423,6 +442,38 @@ export function vaultSwingPose(alpha, u) {
     hipX: 0, hipY: 0, lean: -alpha,
     legs: [leg(0), leg(1)],
     arms: [{ upper: alpha - Math.PI - bend, fore: alpha - Math.PI + bend * 0.6 }, { upper: alpha - Math.PI - bend + 0.1, fore: alpha - Math.PI + bend * 0.6 + 0.1 }],
+  };
+}
+
+/**
+ * On the pole, the original's way: the pose follows how high your body is, not
+ * the clock. `q` runs 0 (as you leave the ground, body slung under the top of
+ * the pole) .. 1 (a handstand on it). Traced from footage of the original.
+ */
+const POLE_KEYS = [
+  // q     hips    lead leg      trail leg (from the body line, as SWING_LEGS)
+  [0, 0.95, [-0.45, -0.95], [0.1, -0.7]], // slung back, legs still hanging
+  [0.1, 1.05, [0.45, -0.1], [0.15, -0.5]], // knees come up
+  [0.3, 1.5, [0.1, 0.3], [0, 0.1]], // lying back, legs out ahead
+  [0.56, 1.75, [0.7, 1.2], [0.55, 1.0]], // knees fold up over you
+  [0.7, 2.2, [0.8, 1.0], [0.7, 0.9]], // feet to the sky, hips rising
+  [0.87, 2.8, [0.3, 0.35], [0.25, 0.3]], // stretching up the pole
+  [1, Math.PI, [0, 0], [0.04, 0.04]], // handstand
+];
+const POLE_Q = POLE_KEYS.map((k) => k[0]);
+const poleCol = (f) => POLE_KEYS.map(f);
+const POLE_ALPHA = poleCol((k) => k[1]);
+const POLE_LEGS = [2, 3].map((j) => [0, 1].map((b) => poleCol((k) => k[j][b])));
+
+export function vaultPolePose(q) {
+  const k = clamp01(q);
+  const alpha = smoothKeys(POLE_Q, POLE_ALPHA, k, 0);
+  const leg = (j) => ({ thigh: alpha + smoothKeys(POLE_Q, POLE_LEGS[j][0], k), shin: alpha + smoothKeys(POLE_Q, POLE_LEGS[j][1], k), toe: 0 });
+  const arm = alpha - Math.PI;
+  return {
+    hipX: 0, hipY: 0, lean: -alpha,
+    legs: [leg(0), leg(1)],
+    arms: [{ upper: arm, fore: arm }, { upper: arm + 0.1, fore: arm + 0.1 }],
   };
 }
 

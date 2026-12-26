@@ -147,7 +147,7 @@ const BOTS = {
         if (s.state !== 'race' && s.state !== 'finished') return { icon: 'nums', text: 'At GO three numbered buttons appear…' };
         const mode = s.player.runner.mode;
         if (s.player.mark != null) return { symbol: 'star', text: 'The quicker each set, the quicker you run' };
-        if (mode === 'run') return { icon: 'nums', text: 'Tap 1, 2, 3 in order: at GO and after every hurdle' };
+        if (mode === 'run') return { icon: 'nums', text: 'Tap 1, 2, 3 in order: at GO and over every hurdle' };
         return { icon: 'both', text: 'After the last hurdle, press both to lean' };
       },
       slow: (s) => (s.state === 'race' && s.set?.sets === 1 && !s.set.done ? SLOWISH : leanSlow(s)), // the first set, and the lean

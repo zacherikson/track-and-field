@@ -79,13 +79,10 @@ export const GROUPS = [
     events: ['hurdles110'],
     blurb: 'A new shuffled 1-2-3 set appears at GO and at every hurdle. How fast you clear it sets your pace; any mistake trips you at the next hurdle.',
     params: [
-      { path: 'hurdles110.runner.cadenceForTopSpeed', label: 'Pace for top speed', unit: 'taps/s', min: 2, max: 10, step: 0.1, help: 'Taps per second within a set (counting your reaction to it) needed for full speed.' },
-      { path: 'hurdles110.runner.topSpeed', label: 'Top speed', unit: 'm/s', min: 7, max: 13, step: 0.1, kmh: true, help: 'Fastest hurdling speed.' },
-      { path: 'hurdles110.clear.trip.stumble', label: 'Stumble time', unit: 'ms', scale: 1000, min: 0, max: 1.5, step: 0.05, help: 'How long you brake (and can’t speed up) after catching a hurdle.' },
-      { path: 'hurdles110.clear.trip.decel', label: 'Stumble braking', unit: 'm/s²', min: 0, max: 30, step: 0.5, help: 'How hard you lose speed while stumbling after catching a hurdle.' },
-      { path: 'hurdles110.clear.tripFaults', label: 'Faults to trip', unit: '', min: 1, max: 3, step: 1, help: 'Wrong or untapped buttons in a set that make you trip at the next hurdle. 1 = any mistake, as in the original.' },
-      { path: 'hurdles110.clear.cleanLoss', label: 'Speed lost per clean hurdle', unit: 'm/s', min: 0, max: 2, step: 0.05, kmh: true, help: 'Every clearance costs a little.' },
-      { path: 'hurdles110.missSpeedLoss', label: 'Wrong-number speed loss', unit: 'm/s', min: 0, max: 5, step: 0.1, kmh: true, help: 'Tapping a number out of order.' },
+      { path: 'hurdles110.runner.gain', label: 'Speed from quick taps', unit: 'm/s per s', min: 0.3, max: 1.5, step: 0.01, help: 'How much each second your last ten gaps are under full is worth.' },
+      { path: 'hurdles110.runner.runInGain', label: 'Same, after the last hurdle', unit: 'm/s per s', min: 0.3, max: 1.5, step: 0.01, help: 'What your gaps are worth on the run to the line.' },
+      { path: 'hurdles110.clear.takeoff', label: 'Takeoff before the hurdle', unit: 'm', min: 0.5, max: 3, step: 0.05, help: 'Where a set is judged. There’s nothing to tap from here until you’re over the hurdle.' },
+      { path: 'hurdles110.clear.missGap', label: 'Cost of each mistake', unit: 's', min: 0, max: 2, step: 0.05, help: 'Time each mistake puts back into your oldest gaps at the hurdle: 0.52 s is about 0.36 m/s.' },
     ],
   },
   {

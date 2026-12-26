@@ -3,11 +3,11 @@ import { aiLevel } from '../survival/survival.js';
 import { clamp } from '../core/math.js';
 import { Hurdler } from '../athletes/hurdler.js';
 import { LaneRace } from './laneRace.js';
-import { ButtonSet, HurdleRun, HurdleAI, hurdlePositions } from './hurdleRules.js';
+import { ButtonSet, HurdleRun, HurdleAI, hurdlePositions, stepHurdles } from './hurdleRules.js';
 import { liveRandom } from '../core/random.js';
 import { hurdlePose, tripPose } from '../athletes/stickFigure.js';
 import { ORANGE, RIM, blinkLit, drawPad, drawX, drawNumberButton } from '../render/pads.js';
-import { isTrace } from '../online/trace.js';
+import { isTrace, TracePlayer } from '../online/trace.js';
 import { pickGhost } from '../online/ghosts.js';
 
 const SLOT_KEYS = [['ArrowLeft', 'KeyA'], ['ArrowDown', 'KeyS'], ['ArrowRight', 'KeyD']];
@@ -15,17 +15,16 @@ const NUMBER_KEYS = { Digit1: 1, Numpad1: 1, Digit2: 2, Numpad2: 2, Digit3: 3, N
 const DIP_KEYS = ['Space', 'ArrowUp'];
 
 /**
- * 110m Hurdles, as in the original (from gameplay footage):
- * - At GO, and every time you go over a hurdle, three blue numbered buttons
+ * 110m Hurdles, by the original's rules (the numbered buttons are its phone
+ * version's; the course and running are Playman Summer Games 3's):
+ * - At GO, and as you pass over each hurdle, three blue numbered buttons
  *   appear along the top in a shuffled order. Tap 1, 2, 3 wherever they are.
  *   Each tapped button vanishes, leaving an expanding ring.
  * - A wrong number turns into a red ✕ and is lost (no stride for it); carry on
  *   with the lowest number left.
- * - With no buttons left you run on at the pace you set until the next hurdle,
- *   where the next set appears. ANY error in the set (a wrong number, or a
- *   button not tapped in time) and you trip at that hurdle: you catch it and
- *   knock it down, and stumble on (arms flailing, speed knocked down) without
- *   falling.
+ * - With no buttons left your speed holds to the next hurdle. ANY error in the
+ *   set (a wrong number, or a button not tapped in time) and you trip there:
+ *   you knock it down and stumble on, slower the more mistakes you made.
  * - 7 hurdles. After the last one the two outer spots turn orange: press both
  *   to lean, as in the 100m.
  * Each button's hit zone is its third of the screen. Rules in hurdleRules.js;
@@ -34,11 +33,21 @@ const DIP_KEYS = ['Space', 'ArrowUp'];
 const RUN_LEAN = 0.28; // a runner's torso lean at full speed (stickFigure.js runPose): more than LEAN_SEEN is the lean at the line
 const LEAN_SEEN = 0.45;
 
+/**
+ * True if a recording was run over this course: it was at the line at its time.
+ * A best tournament's ghosts are kept by event, not by board, so one can still
+ * be from before the course was the original's (110 m, the hurdles elsewhere).
+ */
+export function ranCourse(data, distance) {
+  const f = new TracePlayer(data).at(data.mark);
+  return !!f && Math.abs(f.x - distance) < 3;
+}
+
 export class Hurdles110 extends LaneRace {
   constructor(ev) {
     super(ev, { ...CONFIG.sprint100, ...CONFIG.hurdles110 });
-    // Same rival skill levels, with set-reading speeds for hurdles and the same miss price as you.
-    this.difficulty = { ...aiLevel(CONFIG.ai, this.level), ...aiLevel(this.cfg.ai, this.level), missSpeedLoss: this.cfg.missSpeedLoss };
+    // Same rival skill levels, with set-reading speeds for hurdles.
+    this.difficulty = { ...aiLevel(CONFIG.ai, this.level), ...aiLevel(this.cfg.ai, this.level) };
     this.traceProps = ev.traceProps; // one number per frame: the hurdles knocked down so far (a bit each)
   }
 
@@ -47,7 +56,7 @@ export class Hurdles110 extends LaneRace {
     this.positions = hurdlePositions(this.cfg.hurdles);
     this.slotPos = [0, 1, 2].map(() => ({ x: 0, y: 0 }));
     this.rings = []; // { slot, t0 }
-    this.ghostSpec = this.live ? null : pickGhost(this.ev, (d) => isTrace(d, this.ev.id, this.traceProps)); // a live race has real people instead
+    this.ghostSpec = this.live ? null : pickGhost(this.ev, (d) => isTrace(d, this.ev.id, this.traceProps) && ranCourse(d, this.cfg.distance)); // a live race has real people instead
     super.enter();
     this.set = new ButtonSet(this.player.runner, this.cfg, liveRandom(this.live, this.stage, 'buttons')); // live: the same sets for everyone
   }
@@ -83,14 +92,11 @@ export class Hurdles110 extends LaneRace {
     this.set.start(this.goT);
   }
 
-  /** After each physics step: hurdle takeoffs, and the new button set each one brings. */
+  /** After each physics step: hurdle takeoffs, and the new button set over each one. */
   afterStep(a, t) {
-    const ctrl = a.isPlayer ? this.set : a.ai;
-    const hop = a.hurdles?.update(a.runner, t, ctrl.faults);
-    if (!hop) return;
-    if (hop.last) ctrl.stop();
-    else ctrl.start(t);
-    if (a.isPlayer && hop.trip) navigator.vibrate?.(80);
+    if (!a.hurdles) return;
+    const hop = stepHurdles(a.hurdles, a.runner, a.isPlayer ? this.set : a.ai, t);
+    if (a.isPlayer && hop?.trip) navigator.vibrate?.(80);
   }
 
   traceFrameProps(a) {
@@ -148,7 +154,7 @@ export class Hurdles110 extends LaneRace {
     r.mode = lean > LEAN_SEEN && this.cfg.distance - x < 15 ? 'lean' : 'run';
     r.leanAmount = clamp((lean - RUN_LEAN) / (1.4 - RUN_LEAN), 0, 1);
     r.finished = x >= this.cfg.distance;
-    a.hurdles.update({ x, v: Infinity }, t, 0); // a clean hop here; a trip comes with their frames
+    a.hurdles.update({ x }, t, 0); // a clean hop here; a trip comes with their frames
   }
 
   /** Player numbers for the results screen. */

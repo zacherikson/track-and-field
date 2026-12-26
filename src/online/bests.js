@@ -1,5 +1,5 @@
 import { BOARDS, SURVIVAL_BOARD } from '../events/registry.js';
-import { getBest, setBest, getGhost, setGhost, getBestTournament, saveBestTournament, addTopMark, forgetTopMarks, getCampaign, getSpecialLevel } from '../core/storage.js';
+import { getBest, setBest, getGhost, setGhost, getBestTournament, saveBestTournament, addTopMark, forgetTopMarks, getCampaign, getSpecialLevel, getUnposted, setUnposted } from '../core/storage.js';
 import { player } from '../athletes/roster.js';
 import { changes } from '../tuning/store.js';
 import { myEntries, fetchGhost, isSignedIn, submitMark } from './firebase.js';
@@ -50,6 +50,44 @@ const same = (a, b) => a != null && b != null && Math.abs(a - b) < 1e-9;
 const beats = (board, a, b) => (board.lowerIsBetter ? a < b : a > b);
 
 /**
+ * A mark the server refused because it doesn't know this version's boards yet
+ * (the game updates a minute or so before or after it): it's kept, and
+ * syncBests tries it again. Returns true if that's what `err` was.
+ */
+export function waitToPost(board, mark, err) {
+  if (err?.code !== 'bad-board') return false;
+  if (same(getBest(board.id), mark)) setUnposted(board.id, mark);
+  return true;
+}
+
+/** `board`'s saved recording, if it's of this mark and can go up with it. */
+function recordingOf(board, mark) {
+  const saved = board.tournament ? null : getGhost(board.id);
+  if (!saved || !same(saved.mark, mark)) return null;
+  return (board.ghosts ? isReplayable(saved, { runner: CONFIG.runner, dip: CONFIG.dip }) : isTrace(saved, board.id, board.traceProps)) ? saved : null;
+}
+
+/** Tries a waiting mark again. Resolves true to leave this board be for now: it went up, or still can't. */
+async function retryPost(board, entry) {
+  const mark = getUnposted(board.id);
+  if (mark == null || !counts()) return false;
+  if (!same(getBest(board.id), mark) || (entry && !beats(board, mark, entry.mark))) {
+    setUnposted(board.id, null);
+    return false;
+  }
+  try {
+    await submitMark(board, mark, recordingOf(board, mark));
+  } catch (e) {
+    // Still can't be taken (or no answer): it waits. Refused for itself: it doesn't.
+    if (!['implausible', 'replay', 'bad-ghost', 'bad-mark', 'old-version'].includes(e?.code)) return true;
+    setUnposted(board.id, null);
+    return false;
+  }
+  setUnposted(board.id, null);
+  return true;
+}
+
+/**
  * Makes your saved bests match your board entries. Resolves true if anything
  * changed. Does nothing (resolves false) offline, before you've an online id,
  * or as a guest (your bests aren't on the boards).
@@ -66,6 +104,9 @@ export async function syncBests() {
   for (const board of BOARDS) {
     if (!entries.has(board.id)) continue; // not read: keep what's here
     const entry = entries.get(board.id);
+    const waited = await retryPost(board, entry);
+    if (posts !== started) return changed; // a race finished meanwhile: what was read is out of date
+    if (waited) continue;
     const mark = entry?.mark ?? null;
     const saved = getBest(board.id);
     if ((saved != null || mark != null) && !same(saved, mark)) {
@@ -108,6 +149,7 @@ export function forgetBests() {
   for (const board of BOARDS) {
     setBest(board.id, null);
     setGhost(board.id, null);
+    setUnposted(board.id, null);
   }
   saveBestTournament(null);
   forgetTopMarks();
@@ -126,12 +168,9 @@ export async function postBests() {
   for (const board of BOARDS) {
     const mark = getBest(board.id);
     if (!board.online || mark == null) continue;
-    const saved = board.tournament ? null : getGhost(board.id);
-    let ghost = saved && same(saved.mark, mark) ? saved : null;
-    if (board.ghosts) {
-      if (!ghost || !isReplayable(ghost, { runner: CONFIG.runner, dip: CONFIG.dip })) continue; // the 100m goes up with its run or not at all
-    } else if (ghost && !isTrace(ghost, board.id, board.traceProps)) ghost = null;
-    const r = await submitMark(board, mark, ghost).catch((e) => (console.warn('best not posted', board.id, e), null));
+    const ghost = recordingOf(board, mark);
+    if (board.ghosts && !ghost) continue; // the 100m goes up with its run or not at all
+    const r = await submitMark(board, mark, ghost).catch((e) => (console.warn('best not posted', board.id, e), waitToPost(board, mark, e), null));
     if (r?.improved) n++;
   }
   return n;

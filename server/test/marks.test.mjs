@@ -185,3 +185,28 @@ test('rename: your username, as it is now, on all your entries and nothing else 
   assert.deepEqual(await s.read('leaderboards/tournament/runs/u1').then((d) => [d.name, d.mark, d.v]), ['Kairos', 5100, 1]);
   assert.equal((await s.call({ action: 'rename' })).renamed, 0, 'already right');
 });
+
+test('the hurdles\' new board: a new time goes there with its ghost, and the old mark and ghost stay as they were (all in memory)', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (url) => assert.fail(`the real network was asked for ${url}`);
+  try {
+    const s = server();
+    await s.name('Kai');
+    const old = { v: 1, kind: 'trace', ev: 'hurdles110', mark: 11.33, props: 1, f: '0,1,2,3' };
+    await setDocs(env, [
+      { path: 'leaderboards/hurdles110/runs/u1', data: { name: 'Kai', mark: 11.33, traced: true, v: 1 } },
+      { path: 'ghosts/hurdles110/runs/u1', data: { mark: 11.33, ghost: old, v: 1 } },
+    ], s.o);
+    const before = [await s.read('leaderboards/hurdles110/runs/u1'), await s.read('ghosts/hurdles110/runs/u1')];
+    const ghost = { ...old, mark: 12.49, f: '0,5,6,7' };
+    // Slower than the old mark, but the first on the new board.
+    assert.deepEqual(await s.call({ board: 'hurdles110v2', mark: 12.49, ghost }).then((r) => [r.improved, r.best]), [true, 12.49]);
+    assert.equal((await s.read('leaderboards/hurdles110v2/runs/u1')).mark, 12.49);
+    assert.equal((await s.read('ghosts/hurdles110v2/runs/u1')).ghost.f, '0,5,6,7');
+    await s.name('Kai2');
+    await s.call({ action: 'rename' });
+    assert.deepEqual([await s.read('leaderboards/hurdles110/runs/u1'), await s.read('ghosts/hurdles110/runs/u1')], before);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

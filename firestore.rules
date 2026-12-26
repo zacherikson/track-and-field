@@ -101,7 +101,7 @@ service cloud.firestore {
     // POST /api/mark), checking each mark before it goes up. A board that's been
     // reset is kept under a new key (src/events/boardKeys.js).
     match /leaderboards/{event}/runs/{uid} {
-      allow read: if event in ['sprint100', 'sprint100v2', 'longjump', 'hurdles110', 'polevault', 'polevaultv2', 'javelin', 'tournament', 'teamtournament', 'survival'];
+      allow read: if event in ['sprint100', 'sprint100v2', 'longjump', 'hurdles110', 'hurdles110v2', 'polevault', 'polevaultv2', 'polevaultv3', 'javelin', 'tournament', 'teamtournament', 'survival'];
       allow write: if false;
     }
 
@@ -109,7 +109,7 @@ service cloud.firestore {
     // 100m, one per player per event, for the mark on their board entry. Written by
     // the meet server with that entry.
     match /ghosts/{event}/runs/{uid} {
-      allow read: if event in ['longjump', 'hurdles110', 'polevault', 'polevaultv2', 'javelin'];
+      allow read: if event in ['longjump', 'hurdles110', 'hurdles110v2', 'polevault', 'polevaultv2', 'polevaultv3', 'javelin'];
       allow write: if false;
     }
 

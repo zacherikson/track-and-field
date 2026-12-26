@@ -1,24 +1,22 @@
 /**
- * 110m Hurdles rules, from footage of the original (clean runs and failing ones).
+ * 110m Hurdles rules, the original's (our own code, from how it behaves).
  *
  * Pure logic (no DOM), shared by the game and tools/simulate.mjs.
  *
- * BUTTON SETS. At GO, and every time you go over a hurdle, a new set of three
- * numbered buttons appears in three slots (left, centre, right) in a shuffled
- * order. Always tap the LOWEST number still showing:
+ * BUTTON SETS. At GO, and as you pass over each hurdle but the last, a new set
+ * of three numbered buttons appears in three slots (left, centre, right) in a
+ * shuffled order. Always tap the LOWEST number still showing:
  * - right: a stride; the button vanishes with a ring;
- * - wrong: that button turns into a red ✕ and is lost (you never get that
- *   stride), you stumble a little, and you carry on with what's left. The
- *   mistake trips you at the next hurdle.
- * Once no buttons are left you CRUISE: you keep the pace you set until the
- * next hurdle, where the next set appears.
+ * - wrong: that button turns into a red ✕ and is lost: you never get that
+ *   stride, and it's a mistake against you at the next hurdle.
+ * Once no buttons are left you CRUISE: your speed holds to the next takeoff.
  *
- * HURDLES are jumped automatically. At takeoff, count the set's FAULTS: buttons
- * lost to wrong (out-of-order) taps plus buttons not tapped in time. ANY fault
- * (`tripFaults` 1), or being slower than `minSpeed`, and you TRIP: you catch
- * the hurdle and knock it down, stumble forward without falling while you
- * brake hard (`trip.decel` for `trip.stumble` s), then build speed again. A clean
- * clearance costs a little speed.
+ * HURDLES are jumped automatically. At takeoff the set's MISTAKES are counted:
+ * its wrong taps, or one if there were none but buttons are still showing. Any
+ * at all and you TRIP: you knock the hurdle down, and each mistake puts
+ * `missGap` s back into your oldest gaps (hurdler.js), so you're slower until
+ * those drop out. Nothing else slows you, and a clean hurdle costs nothing but
+ * the moment in the air when there's nothing to tap.
  */
 
 export const hurdlePositions = (h) => Array.from({ length: h.count }, (_, i) => h.first + i * h.spacing);
@@ -31,6 +29,8 @@ function shuffled(rng) {
   }
   return a;
 }
+
+const mistakesIn = (wrong, done) => wrong || (done ? 0 : 1);
 
 /** The player's current set of three buttons. */
 export class ButtonSet {
@@ -59,10 +59,9 @@ export class ButtonSet {
     return this.next == null;
   }
 
-  /** Lost buttons plus untapped ones: any at a hurdle and you trip. */
-  get faults() {
-    if (!this.slots) return 0;
-    return this.state.filter((s) => s !== 'hit').length;
+  /** The set's mistakes: wrong taps, or one if there were none but it isn't finished. */
+  get mistakes() {
+    return mistakesIn(this.state.filter((s) => s === 'lost').length, this.done);
   }
 
   /** A new shuffled set at time t (GO or a hurdle). */
@@ -71,14 +70,11 @@ export class ButtonSet {
     this.state = ['live', 'live', 'live'];
     this.shownT = t;
     this.sets++;
-    this.runner.cruise = false;
-    this.runner.restartInterval(t); // the first tap's interval is your reaction to the new set
   }
 
-  /** No more sets (after the last hurdle). */
+  /** Takeoff: the set is gone, done or not. */
   stop() {
     this.slots = null;
-    this.runner.cruise = true;
   }
 
   /** Slot 0/1/2 pressed at t. Returns 'hit', 'miss', 'cleared slot', 'no target' or 'not running'. */
@@ -89,7 +85,7 @@ export class ButtonSet {
       this.misses++;
       this.state[slot] = 'lost';
       this.lostT[slot] = t;
-      this.runner.stumble(this.cfg.missSpeedLoss, t);
+      this.runner.wrong(t);
       this.finishIfDone(t);
       return 'miss';
     }
@@ -102,8 +98,8 @@ export class ButtonSet {
 
   finishIfDone(t) {
     if (!this.done) return;
-    this.runner.cruise = true; // hold this pace to the next hurdle
-    if (this.faults === 0) this.setTimes.push(t - this.shownT);
+    this.runner.cruise();
+    if (this.mistakes === 0) this.setTimes.push(t - this.shownT);
   }
 }
 
@@ -113,6 +109,7 @@ export class HurdleRun {
     this.positions = positions;
     this.clear = clear;
     this.next = 0; // index of the next hurdle to take off for
+    this.barAt = null; // m: the hurdle being jumped, until you pass over it and the next set appears
     this.hop = null; // { i, x0, x1, trip, t0 } while going over a hurdle
     this.tripT = -Infinity; // when the last trip started (for the animation)
     this.trips = 0;
@@ -133,30 +130,48 @@ export class HurdleRun {
   }
 
   /**
-   * Call after each physics step with the current set's fault count. Returns
-   * null, or { trip, last } at the moment of a takeoff.
+   * Call after each physics step with the current set's mistakes (`mistakes`).
+   * Returns null, or what just happened: { at: 'takeoff', mistakes, trip, last }
+   * as you leave the ground, then { at: 'bar' } as you pass over a hurdle with
+   * another to come (the next set appears).
    */
-  update(r, t, faults) {
+  update(r, t, mistakes) {
     if (this.hop && r.x >= this.hop.x1) this.hop = null;
-    if (this.hop || this.next >= this.positions.length) return null;
     const c = this.clear;
+    if (this.barAt != null) {
+      if (r.x < this.barAt) return null;
+      this.barAt = null;
+      return { at: 'bar' };
+    }
+    if (this.next >= this.positions.length) return null;
     const hx = this.positions[this.next];
     if (r.x < hx - c.takeoff) return null;
-    const trip = faults >= c.tripFaults || r.v < c.minSpeed;
-    this.next++;
+    const trip = mistakes > 0;
+    const last = ++this.next >= this.positions.length;
+    if (!last) this.barAt = hx;
     // Catching the hurdle ends the hop at the bar; the stumble takes over from there.
     this.hop = { i: this.next - 1, x0: hx - c.takeoff, x1: hx + (trip ? 0.2 : c.landing), trip, t0: t };
     if (trip) {
       this.trips++;
       this.tripT = t;
       this.knocked.set(this.next - 1, t);
-      // Catch the hurdle, then stagger on at a much lower speed before building up again.
-      r.stumbleFor(t + c.trip.hit, c.trip.stumble, c.trip.decel);
-    } else {
-      r.v = Math.max(0, r.v - c.cleanLoss);
     }
-    return { trip, last: this.next >= this.positions.length };
+    return { at: 'takeoff', mistakes, trip, last };
   }
+}
+
+/**
+ * One physics step's hurdling for a runner and whoever taps for it (`ctrl`: a
+ * ButtonSet or a HurdleAI). Shared by the game and the simulator. Returns
+ * HurdleRun.update's answer.
+ */
+export function stepHurdles(run, runner, ctrl, t) {
+  const hop = run.update(runner, t, ctrl.mistakes);
+  if (hop?.at === 'takeoff') {
+    runner.clearHurdle(hop.mistakes * run.clear.missGap, t, hop.last);
+    ctrl.stop();
+  } else if (hop) ctrl.start(t);
+  return hop;
 }
 
 const rand = (a, b, rng) => a + (b - a) * rng();
@@ -164,12 +179,14 @@ const rand = (a, b, rng) => a + (b - a) * rng();
 /**
  * A rival's thumbs: when a set appears it reads it (`setReact` s), then taps
  * the three buttons `tapGap` s apart (with jitter). Now and then it taps a
- * wrong number and loses that button, as the player does. Leans for the line
+ * wrong number and loses that button, as the player does. The mashing rule
+ * doesn't apply to it, as in the original. Leans for the line
  * like the 100m AI.
  */
 export class HurdleAI {
   constructor(runner, level, skill = null, rng = Math.random) {
     this.runner = runner;
+    runner.mashable = false;
     this.level = level;
     this.rng = rng;
     // Keep a rival's skill across restarts of the same event.
@@ -192,8 +209,8 @@ export class HurdleAI {
     return this.queue.length === 0;
   }
 
-  get faults() {
-    return this.lost + this.queue.length;
+  get mistakes() {
+    return mistakesIn(this.lost, this.done);
   }
 
   go(t) {
@@ -206,14 +223,11 @@ export class HurdleAI {
     const t1 = t + this.skill.setReact * jit();
     this.queue = [t1, t1 + this.skill.tapGap * jit(), t1 + this.skill.tapGap * (1 + jit())];
     this.lost = 0;
-    this.runner.cruise = false;
-    this.runner.restartInterval(t);
   }
 
   stop() {
     this.queue = [];
     this.lost = 0;
-    this.runner.cruise = true;
   }
 
   update(t, dt, progress, toLine = Infinity) {
@@ -223,11 +237,11 @@ export class HurdleAI {
       const tt = this.queue.shift();
       if (this.rng() < this.level.missChance) {
         this.lost++; // wrong number: that button is gone
-        r.stumble(this.level.missSpeedLoss, tt);
+        r.wrong(tt);
       } else {
         r.stride(tt);
       }
-      if (!this.queue.length) r.cruise = true;
+      if (!this.queue.length) r.cruise();
     }
   }
 }

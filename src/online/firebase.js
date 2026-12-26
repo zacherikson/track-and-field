@@ -1,4 +1,4 @@
-import { boardKey, boardOf } from '../events/boardKeys.js';
+import { boardKey, boardOf, postName } from '../events/boardKeys.js';
 import { getPlayerName, setPlayerName } from '../core/storage.js';
 import { toWire, fromWire } from './trace.js';
 import { athleteOf, withoutGear } from './athlete.js';
@@ -304,11 +304,12 @@ export async function learnUid() {
  * it beats yours there. Resolves to { improved, best, rank, lost } (`lost`:
  * always null now; a recording goes up with its mark or neither does).
  * Rejects with Error(code): 'guest', or why the server refused it
- * ('implausible', 'replay', 'bad-ghost', 'no-name', ...).
+ * ('implausible', 'replay', 'bad-ghost', 'no-name', 'old-version', ...; 'bad-board'
+ * from a server that hasn't been updated to this version's boards yet).
  */
 export async function submitMark(board, mark, ghost = null) {
   if (!isSignedIn()) throw Object.assign(new Error('guest'), { code: 'guest' });
-  const answer = await markCall({ action: 'post', board: board.id, mark, ghost: ghost?.kind === 'trace' ? toWire(ghost) : ghost });
+  const answer = await markCall({ action: 'post', board: postName(board.id), mark, ghost: ghost?.kind === 'trace' ? toWire(ghost) : ghost });
   if (answer.improved) boards.delete(board.id); // your row changed
   return { improved: !!answer.improved, best: answer.best, rank: await restRank(board, answer.best), lost: null };
 }

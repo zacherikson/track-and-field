@@ -30,7 +30,42 @@
  *   no height if you never reached it.
  */
 
+/**
+ * The length of (dx, dy) as the original measures its pole: a quick estimate
+ * from the longer and shorter sides, no square root. It reads up to 3% short
+ * at an angle, so the pole is really a little longer leaning than upright. That
+ * shifts the swing by a tick or two and heights by about 4%, so it's kept.
+ * It's in whole LENGTH_UNITs, rounded down, as the original's sums are. The pole
+ * snaps from bending to rigid at full length, so letting go just past the best
+ * moment turns that last millimetre into several cm of height.
+ */
+const LENGTH_UNIT = 1 / 1024; // m
+const SPEED_UNIT = 1 / 2048; // m/s
+/** A speed in the original's whole units, rounded down (`down`) or toward zero (`cut`). */
+const down = (v) => Math.floor(v / SPEED_UNIT + 1e-6) * SPEED_UNIT;
+const cut = (v) => (v < 0 ? -down(-v) : down(v));
+export function poleLength(dx, dy) {
+  const a = Math.abs(dx);
+  const b = Math.abs(dy);
+  const long = Math.max(a, b);
+  const short = Math.min(a, b);
+  const d = (long * (long < short * 16 ? 967 : 1007) + short * 441) / 1024;
+  return Math.floor(d / LENGTH_UNIT + 1e-9) * LENGTH_UNIT;
+}
+
 export const PHASES = ['approach', 'bend', 'unbend', 'air', 'fall', 'done'];
+
+/**
+ * How far through the swing's poses (0..1, stickFigure.js vaultPolePose) a body
+ * at height `y` (m) on the pole is: the original picks its frame by height, so
+ * you rock back as you rise. Under 1.72 m it runs the other way: sinking, you
+ * curl up on your back.
+ */
+export function polePose(y) {
+  const turn = 1.71875;
+  const h = y < turn ? turn + (turn - y) * 1.5 : y;
+  return Math.min(1, Math.max(0, (h - turn) / (4.921875 - turn)));
+}
 
 /**
  * One vault, from the start of the plant zone.
@@ -141,8 +176,8 @@ export class VaultSim {
     }
     if (!this.onPole) return false;
     const b = this.body;
-    b.vx = Math.max(b.vx, (this.world.barX - b.x) * P.release.reach);
-    b.vy = Math.max(0, b.vy + P.release.kick * (this.energy - P.release.kickFloor));
+    b.vx = Math.max(b.vx, down((this.world.barX - b.x) * P.release.reach));
+    b.vy = Math.max(0, b.vy + cut(P.release.kick * (this.energy - P.release.kickFloor)));
     this.hands.vx = -P.release.toss; // the pole goes back the way you came
     this.phase = 'air';
     return true;
@@ -182,7 +217,9 @@ export class VaultSim {
     const tp = this.tip;
     if (tp.x >= 0) {
       // Planted: the tip stays in the box and you're on the pole.
-      tp.x = tp.y = tp.vx = tp.vy = 0;
+      // (its last downward speed is kept, as the original's is: the pole pushes as if from a
+      // few cm lower the whole swing. Zeroing it costs or gains up to 0.2 m.)
+      tp.x = tp.y = tp.vx = 0;
       h.vx = this.v;
       b.y = h.y;
       this.plantTick = this.ticks - 1; // the step it planted in starts here: press before it and you're on time
@@ -197,8 +234,10 @@ export class VaultSim {
     else if (b.y + b.vy * dt < 0) b.vy = -b.y / dt; // still on the ground
     // Hands: carried low, rising toward the plant; straight up overhead once you press.
     const [lo, hi] = P.carry.lift;
-    const k = this.held ? 1 : Math.min(1, Math.max(0, 1 + h.x / this.zoneStart));
-    h.y = b.y + lo + (hi - lo) * k;
+    // (in small steps, as the original's: `lift[2]` m each, never quite up to the smooth line).
+    const n = this.held ? 50 : 50 - Math.floor(50 * Math.min(1, Math.max(0, -h.x / this.zoneStart)));
+    const step = P.carry.lift[2];
+    h.y = b.y + lo + Math.floor(((hi - lo) * n) / 50 / step + 1e-9) * step;
     // Tip: down a straight line to the box, or dropped hard once you press.
     tp.vx = this.v;
     tp.vy = this.held ? tp.vy - P.carry.drive * dt : ((this.tipHigh * tp.x) / this.tipFrom - tp.y) / dt;
@@ -217,11 +256,11 @@ export class VaultSim {
     const tp = this.tip;
     const dx = tp.x + tp.vx * dt - (h.x + h.vx * dt);
     const dy = tp.y + tp.vy * dt - (h.y + h.vy * dt);
-    const d = Math.hypot(dx, dy);
+    const d = poleLength(dx, dy);
     if (d > 0) {
       const over = d - this.P.pole.length;
-      tp.vx -= (over * dx) / d / dt;
-      tp.vy -= (over * dy) / d / dt;
+      tp.vx -= cut((over * dx) / d / dt);
+      tp.vy -= cut((over * dy) / d / dt);
     }
   }
 
@@ -247,9 +286,9 @@ export class VaultSim {
     }
     const S = P.swing;
     if (this.held) {
-      if (this.poleTicks <= S.steerTicks && h.y > S.steerAbove) h.vx += -S.damp * h.vx + S.steer * dt * (this.tip.x - h.x);
+      if (this.poleTicks <= S.steerTicks && h.y > S.steerAbove) h.vx += down(-S.damp * h.vx) + down(S.steer * dt * (this.tip.x - h.x));
       else h.vx -= S.drag * dt;
-    } else if (h.vx > 0) h.vx -= S.damp * h.vx; // stopped against the pole
+    } else if (h.vx > 0) h.vx -= down(S.damp * h.vx); // stopped against the pole
     const before = this.chord;
     this.pole();
     if (this.poleTicks > S.bendTicks || (this.phase === 'bend' && this.chord > before)) this.phase = 'unbend';
@@ -259,7 +298,7 @@ export class VaultSim {
       // The body trails the hands now: pulled up hard, sagging slowly.
       b.y += b.vy * dt;
       const e = h.y - b.y;
-      b.vy = b.vy * P.swing.follow[0] + e * (e >= 0 ? P.swing.follow[1] : P.swing.follow[2]);
+      b.vy = down(b.vy * P.swing.follow[0]) + down(e * (e >= 0 ? P.swing.follow[1] : P.swing.follow[2]));
     } else {
       b.y = h.y;
       b.vy = h.vy;
@@ -272,17 +311,19 @@ export class VaultSim {
     const dt = this.dt;
     const h = this.hands;
     const dx = h.x + h.vx * dt - this.tip.x;
-    const dy = h.y + h.vy * dt - this.tip.y;
-    const d = Math.hypot(dx, dy);
+    const dy = h.y + h.vy * dt - this.tip.y - this.tip.vy * dt;
+    const d = poleLength(dx, dy);
     this.chord = d;
     if (d <= 0) return;
     const over = d - P.pole.length;
     if (over > 0) {
-      h.vx -= (over * dx) / d / dt;
-      h.vy -= (over * dy) / d / dt;
+      h.vx -= cut((over * dx) / d / dt);
+      h.vy -= cut((over * dy) / d / dt);
     } else if (over < 0) {
-      h.vx -= (over * dx * P.pole.spring * dt) / d;
-      h.vy -= (over * dy * P.pole.spring * dt) / d;
+      // The push comes in whole speed units, rounded down (the original's: a hair up and forward every step).
+      const push = (side) => down(cut((over * side) / d / dt) * P.pole.spring * dt * dt);
+      h.vx -= push(dx);
+      h.vy -= push(dy);
     }
   }
 
@@ -299,7 +340,7 @@ export class VaultSim {
     const b = this.body;
     b.x += b.vx * dt;
     b.y += b.vy * dt;
-    if (b.x > w.barX) b.vx *= b.x > 2 * w.barX ? P.air.matDrag[1] : P.air.matDrag[0];
+    if (b.x > w.barX) b.vx = down(b.vx * (b.x > 2 * w.barX ? P.air.matDrag[1] : P.air.matDrag[0]));
     b.vy -= P.gravity * dt;
     if (b.x >= w.matFrom) {
       if (b.y + b.vy * dt < w.matHeight) {
@@ -366,4 +407,66 @@ export function simulateVault(P, start, { press = 0, release = 0 } = {}) {
   if (sim.onPole) sim.release();
   sim.runOut();
   return { mark: sim.mark, sim };
+}
+
+/**
+ * The pole once nobody holds it: its two ends, falling and sprung apart to the
+ * pole's length, bouncing and sliding to rest on the runway. Only for show (the
+ * vault's already decided), so the event runs it, not VaultSim.
+ */
+export class FreePole {
+  /** From where `sim` left it. `calm`: steps from now until you've come to rest: from then it settles too. */
+  constructor(P, sim, calm = Infinity) {
+    this.P = P;
+    this.top = { ...sim.hands };
+    this.tip = { ...sim.tip };
+    this.ticks = 0;
+    this.calm = calm;
+    this.prev = null; // the ends a step ago, for drawing between steps
+  }
+
+  step() {
+    const F = this.ticks >= this.calm ? { ...this.P.pole.free, ...this.P.pole.calm } : this.P.pole.free;
+    const dt = this.P.tick;
+    const { top, tip } = this;
+    this.prev = { top: { ...top }, tip: { ...tip } };
+    this.ticks++;
+    for (const p of [top, tip]) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (this.ticks > this.calm) {
+        // Lying: it hardly slides or hops any more. Still in the air: it drifts to a stop.
+        if (p.y < 0.0153) p.vy *= F.drag;
+        p.vx *= p.y < 0.0153 ? F.drag : F.drift;
+      }
+      p.vy -= F.gravity * dt;
+    }
+    const dx = top.x + top.vx * dt - tip.x - tip.vx * dt;
+    const dy = top.y + top.vy * dt - tip.y - tip.vy * dt;
+    const d = poleLength(dx, dy);
+    if (d > 0) {
+      const k = ((d - this.P.pole.length) / d) * F.spring;
+      top.vx -= k * dx;
+      top.vy -= k * dy;
+      tip.vx += k * dx;
+      tip.vy += k * dy;
+    }
+    for (const [p, other] of [[top, tip], [tip, top]]) {
+      if (p.y + p.vy * dt >= 0) continue;
+      other.vy -= p.vy * F.kick; // one end hitting the ground flicks the other up
+      p.vy *= -F.bounce;
+      p.vx *= F.slide;
+      p.y = 0;
+    }
+  }
+
+  /** Stepped to `ticks` (it lies still after a few seconds), then both ends `k` of the way through the last step. */
+  at(ticks) {
+    const n = Math.min(Math.floor(ticks), 160);
+    while (this.ticks < n) this.step();
+    const p = this.prev ?? this;
+    const k = Math.min(1, Math.max(0, ticks - this.ticks + 1));
+    const mix = (a, b) => ({ x: a.x + (b.x - a.x) * k, y: Math.max(0, a.y + (b.y - a.y) * k) });
+    return { top: mix(p.top, this.top), tip: mix(p.tip, this.tip) };
+  }
 }

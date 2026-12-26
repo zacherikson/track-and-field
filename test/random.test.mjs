@@ -30,7 +30,7 @@ test('two phones in a room get the same 100m targets, hit for hit', () => {
 });
 
 test('two phones in a room get the same hurdle button sets, hurdle for hurdle', () => {
-  const runner = { cruise: false, restartInterval() {} };
+  const runner = {};
   const sets = () => {
     const s = new ButtonSet(runner, {}, seededRandom('roomX/0-hurdles110/buttons'));
     return Array.from({ length: 11 }, (_, i) => (s.start(i), [...s.slots]));

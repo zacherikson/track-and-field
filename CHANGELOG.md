@@ -6,6 +6,10 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.37.0 — Kids' hurdles: a higher top speed
+- A perfect, quick run in kids mode now takes what it does in the normal game (11.3 s at 0.15 s a
+  tap, was 12.2). Slower tapping (0.45 s a tap or more) is exactly as it was.
+
 ## 1.36.0 — Kids mode: no more mashing
 Mashing both sides used to win every kids' 100m.
 - **Mash** in kids mode (a few taps closer together than 0.35 s, button or no button) and the green

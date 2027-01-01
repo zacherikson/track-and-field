@@ -380,7 +380,7 @@ export const CONFIG = {
     // (Each also has `mash`.)
     race: { gaps: 4, maxGap: 2.4, baseSpeed: 7.8, gain: 0.72 },
     runUp: { gaps: 4, maxGap: 2.4, baseSpeed: 8.8, gain: 0.5 },
-    hurdles: { gaps: 5, maxGap: 2.4, baseSpeed: 7.1, gain: 0.3, runInGain: 0.3, mashLimit: 4 },
+    hurdles: { gaps: 5, maxGap: 2.4, baseSpeed: 7.1, gain: 0.3, runInGain: 0.3, mashLimit: 4, quickUnder: 1.75, quickGain: 1.24 }, // quick: m/s more for every second your gaps total under quickUnder, so quick thumbs run what they would over the normal 7 hurdles
     // Mashing, as the runner's, but for small thumbs: a few taps closer together than mashGap, anywhere (a button
     // there or not), and the buttons turn to red ✕s and you're at baseSpeed until you pause. Never any credit for slow taps (mashFloor).
     mash: { mashGap: 0.35, mashLimit: 3, mashMax: 5, mashPause: 0.35, mashFloor: 0 },

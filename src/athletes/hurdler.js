@@ -22,7 +22,8 @@ export class Hurdler extends Runner {
   paceSpeed() {
     const p = this.p;
     const sum = this.gaps.reduce((a, b) => a + b, 0);
-    return p.baseSpeed + (this.runIn ? p.runInGain : p.gain) * Math.max(0, this.gaps.length * p.maxGap - sum);
+    const quick = p.quickGain ? p.quickGain * Math.max(0, p.quickUnder - sum) : 0; // kids mode: extra for quick thumbs
+    return quick + p.baseSpeed + (this.runIn ? p.runInGain : p.gain) * Math.max(0, this.gaps.length * p.maxGap - sum);
   }
 
   stride(t) {

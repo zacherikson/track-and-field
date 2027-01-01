@@ -307,3 +307,37 @@ for (const ev of EVENTS) {
     }
   });
 }
+
+test('hurdles: quick, perfect thumbs run the same time as over the normal course', async () => {
+  const { Hurdler } = await import('../src/athletes/hurdler.js');
+  const { ButtonSet, HurdleRun, hurdlePositions, stepHurdles } = await import('../src/events/hurdleRules.js');
+  const H = { ...CONFIG.sprint100, ...CONFIG.hurdles110 };
+  const K = CONFIG.kids;
+  const dt = CONFIG.loop.fixedStep;
+  /** A run with every tap right, `gap` s apart. */
+  const run = (kid, gap, over = {}) => {
+    const cfg = kid ? { ...H, ...K.lane, forgiving: true, hurdles: { ...H.hurdles, ...K.course } } : H;
+    const r = new Hurdler({ ...CONFIG.runner, ...H.runner, ...(kid ? { ...K.mash, ...K.hurdles, ...over } : {}) }, undefined, H.startX);
+    const set = new ButtonSet(r, cfg);
+    const course = new HurdleRun(hurdlePositions(cfg.hurdles), cfg.clear);
+    let key = null;
+    let next = 0;
+    r.go(0);
+    set.start(0);
+    for (let t = 0; t < 60; t += dt) {
+      if (set.slots && !set.done) {
+        if (key !== `${set.sets}:${set.next}`) [key, next] = [`${set.sets}:${set.next}`, t + gap];
+        if (t >= next) set.press(set.slots.indexOf(set.next), t);
+      }
+      if (H.distance - r.x <= (cfg.dipPromptDistance ?? CONFIG.dip.promptDistance) && r.mode === 'run') r.carry();
+      if (r.mode === 'carry' && H.distance - r.x <= r.idealDipDistance()) r.lean();
+      r.update(dt, t);
+      stepHurdles(course, r, set, t);
+      const mark = r.crossing(H.distance, t, dt);
+      if (mark != null) return mark;
+    }
+    return null;
+  };
+  for (const gap of [0.15, 0.2, 0.25, 0.3]) assert.ok(Math.abs(run(true, gap) - run(false, gap)) < 0.06, `${gap}: kids ${run(true, gap)}, normal ${run(false, gap)}`);
+  for (const gap of [0.6, 0.8, 1.1]) assert.equal(run(true, gap), run(true, gap, { quickGain: 0 }), 'a small child’s pace is untouched');
+});

@@ -46,7 +46,7 @@ export class TargetSequence {
  *   press on the lit side          -> 'hit'   (a stride; next target appears)
  *   press on the other side        -> 'miss'  (stumble: lose speed, most of it for about four strides)
  *   press during a miss lockout    -> 'locked'
- *   kids mode, mashing             -> 'mash'  (no targets until you pause)
+ *   kids mode, mashing             -> 'mash'  (the target stays, grey, until you pause)
  *   no target / runner not running -> 'no target' / 'not running' (ignored)
  */
 export class StrideTargets {
@@ -56,7 +56,7 @@ export class StrideTargets {
     this.seq = new TargetSequence(cfg, rng);
     this.target = null;
     this.dueT = null;
-    this.held = false;
+    this.slipped = false; // kids mode: this target has had its wrong tap
     this.lockedUntil = -Infinity;
     this.hits = 0;
     this.misses = 0;
@@ -68,35 +68,30 @@ export class StrideTargets {
     this.target = this.seq.next();
     this.targetT = t;
     this.dueT = null; // kids mode: when the next target drops in
-    this.held = false; // kids mode: none until you stop mashing
+    this.slipped = false;
     this.lockedUntil = -Infinity;
   }
 
   /** Kids mode (`cfg.gap`: s between a hit and the next target): true as the next target drops in. */
   drop(t) {
-    if (this.held) {
-      if (this.runner.mashing) return false;
-      this.held = false;
-      this.dueT = t;
-    }
     if (this.dueT == null || t < this.dueT) return false;
     this.target = this.seq.next();
     this.targetT = t;
     this.dueT = null;
+    this.slipped = false;
     return true;
   }
 
   press(side, t) {
     if (!this.cfg.gap) return this.judge(side, t);
     // Kids mode: every press can count as mashing, a target there or not (0 s: it costs nothing else).
-    if (this.target == null) this.runner.stumble(0, t);
-    const result = this.target == null ? 'no target' : this.judge(side, t);
-    if (!this.runner.mashing) return result;
-    this.target = null;
-    this.dueT = null;
-    this.held = true;
-    if (!this.runner.taps && this.runner.stride(t) === 'ok') return 'hit'; // mashing from the start still gets you off the line
-    return 'mash';
+    const r = this.runner;
+    if (this.target == null || r.mashing) {
+      r.stumble(0, t);
+      if (this.target == null) return 'no target';
+      if (r.mashing) return r.taps ? 'mash' : this.hit(t); // (mashing from the start still gets you off the line)
+    }
+    return this.judge(side, t);
   }
 
   judge(side, t) {
@@ -105,9 +100,14 @@ export class StrideTargets {
     if (side !== this.target) {
       this.misses++;
       this.lockedUntil = t + this.cfg.missLockout;
-      this.runner.stumble(this.cfg.missGap, t);
+      this.runner.stumble(this.slipped ? 0 : this.cfg.missGap, t);
+      if (this.cfg.gap) this.slipped = true; // one miss, one penalty
       return 'miss';
     }
+    return this.hit(t);
+  }
+
+  hit(t) {
     if (this.runner.stride(t) !== 'ok') return 'not running';
     this.hits++;
     if (this.cfg.gap) {

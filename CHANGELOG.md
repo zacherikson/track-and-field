@@ -6,6 +6,13 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.38.0 — Kids mode: a fumble isn't mashing
+- A miss followed by a few quick taps counted as mashing: ✕s flashed on both sides and the green
+  button vanished, often to come back on the other side. Now it takes seven quick taps or more in a
+  row, and a pause soon clears them.
+- **A miss** is one ✕, on the side you tapped, and one slow-down; the button stays where it is.
+- **Mashing** turns the button (or the hurdles' numbers) grey, in its place, until you pause. No more ✕s on both sides.
+
 ## 1.37.0 — Kids' hurdles: a higher top speed
 - A perfect, quick run in kids mode now takes what it does in the normal game (11.3 s at 0.15 s a
   tap, was 12.2). Slower tapping (0.45 s a tap or more) is exactly as it was.

@@ -71,6 +71,7 @@ export class ButtonSet {
     this.slots = shuffled(this.rng);
     this.state = ['live', 'live', 'live'];
     this.lostT = [-Infinity, -Infinity, -Infinity];
+    this.slipped = null; // kids mode: the number a wrong tap has been charged for
     this.shownT = this.hitT = t;
     this.sets++;
   }
@@ -93,7 +94,8 @@ export class ButtonSet {
       if (this.cfg.forgiving) {
         // Kids mode: a ✕ for a moment and slower, but the number stays and there's no trip.
         this.lostT[slot] = t;
-        this.runner.slip(t, this.cfg.slipGap);
+        this.runner.slip(t, this.slipped === this.next ? 0 : this.cfg.slipGap);
+        this.slipped = this.next; // one penalty until you find it
         return 'miss';
       }
       this.state[slot] = 'lost';
@@ -106,6 +108,7 @@ export class ButtonSet {
     this.hits++;
     this.state[slot] = 'hit';
     this.hitT = t;
+    this.slipped = null;
     this.finishIfDone(t);
     return 'hit';
   }

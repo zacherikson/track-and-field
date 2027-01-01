@@ -148,7 +148,7 @@ export class Runner {
     const p = this.p;
     if (!this.mashable) return;
     if (t - this.lastPressT < p.mashGap) this.mashCount = Math.min(p.mashMax, this.mashCount + 1);
-    else this.mashCount = Math.max(p.mashFloor ?? -Infinity, this.mashCount - 1); // (kids mode has a floor: no saving up slow taps to mash with)
+    else this.mashCount = Math.max(p.mashFloor ?? -Infinity, this.mashCount - (p.mashEase ?? 1)); // (kids mode's are gentler: CONFIG.kids.mash)
     this.mashing = this.mashCount >= p.mashLimit;
     this.lastPressT = t;
   }

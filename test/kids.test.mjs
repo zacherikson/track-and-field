@@ -155,7 +155,31 @@ test('targets come one at a time, with a pause between', () => {
   assert.ok(Math.abs(back - t - CONFIG.kids.targets.gap) < 0.03, `${back - t}`);
 });
 
-test('mashing: the buttons go until you pause, then come back', () => {
+test('a fumble after a miss is not mashing: one penalty, and the button stays where it is', () => {
+  on();
+  for (const taps of ['www.r', 'wr-wr', 'wwwwr', 'wrrr', 'rrrr']) {
+    const sc = EVENTS.find((e) => e.id === 'sprint100').create();
+    const rig = makeRig(sc);
+    sc.enter();
+    rig.at(rig.time + 0.02, down(1, LX)).at(rig.time + 0.1, up(1, LX));
+    rig.runUntil(() => sc.state === 'race');
+    for (let miss = 0; miss < 3; miss++) {
+      rig.runUntil(() => sc.target, 2);
+      rig.runTo(rig.time + 0.7);
+      const t = rig.time;
+      const right = sc.target === 'L' ? LX : RX;
+      [...taps].forEach((c, i) => 'wr'.includes(c) && rig.at(t + i * 0.22, down(50 + i, c === 'r' ? right : LX + RX - right)));
+      const firstHit = taps.indexOf('r') * 0.22;
+      for (const n = taps.length * 0.22 + 0.3; rig.time < t + n; ) {
+        rig.step();
+        assert.equal(sc.player.runner.mashing, false, `${taps}: not mashing`);
+        if (rig.time < t + firstHit - 0.02) assert.equal(sc.target === 'L' ? LX : RX, right, `${taps}: the button stays put`);
+      }
+    }
+  }
+});
+
+test('mashing: the buttons go grey until you pause', () => {
   on();
   const sc = EVENTS.find((e) => e.id === 'sprint100').create();
   const rig = makeRig(sc);
@@ -165,11 +189,12 @@ test('mashing: the buttons go until you pause, then come back', () => {
   const t = rig.time;
   for (let i = 0; i < 12; i++) rig.at(t + i * 0.15, down(20 + i, i % 2 ? LX : RX));
   rig.runTo(t + 1.7);
-  assert.equal(sc.judge.held, true);
-  assert.equal(sc.target, null);
+  assert.equal(sc.player.runner.mashing, true);
   assert.ok(Math.abs(sc.player.runner.v - CONFIG.kids.race.baseSpeed) < 1e-6);
   sc.render(ctx, rig.game.view);
-  const back = rig.runUntil(() => sc.target != null, 3);
+  const grey = sc.target;
+  const back = rig.runUntil(() => sc.target != null && !sc.player.runner.mashing, 3);
+  if (grey) assert.equal(sc.target, grey, 'the same button, green again');
   assert.ok(back - t < 1.65 + 1.2, `${back - t}`);
 });
 

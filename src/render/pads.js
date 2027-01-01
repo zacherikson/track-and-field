@@ -3,6 +3,7 @@
 // Glossy "candy" button palettes: highlight, body, and rim shade.
 export const GREEN = { hi: '#b6ff8a', mid: '#39e626', lo: '#0f9e1c' };
 export const ORANGE = { hi: '#ffe08a', mid: '#ff9d14', lo: '#d9580a' };
+export const GREY = { hi: '#e3e7ea', mid: '#a9b1b8', lo: '#6d7780' }; // kids mode: not while you're mashing
 export const RIM = '#eaf8ff'; // a pad's white rim; also its echoes and hit outline
 
 /**
@@ -55,9 +56,9 @@ export function drawPad(ctx, pal, x, y, r) {
  * A numbered button (hurdles), styled after the original for legibility: a
  * thin dark outline, a pale ring, a nearly flat blue disc (lighter top half,
  * no gloss streak across the number) and a big heavy white number with no
- * shadow.
+ * shadow. `grey`: not now (kids mode, while you mash).
  */
-export function drawNumberButton(ctx, x, y, r, n) {
+export function drawNumberButton(ctx, x, y, r, n, grey = false) {
   ctx.save();
   ctx.translate(x, y);
   // Soft shadow under the whole button so it lifts off the stadium.
@@ -76,10 +77,8 @@ export function drawNumberButton(ctx, x, y, r, n) {
   // Blue disc: two flat-ish tones, lighter above the middle.
   const d = r * 0.8;
   const g = ctx.createLinearGradient(0, -d, 0, d);
-  g.addColorStop(0, '#5aa9ff');
-  g.addColorStop(0.46, '#3f8ef8');
-  g.addColorStop(0.54, '#2c6fe8');
-  g.addColorStop(1, '#2a66e0');
+  const tones = grey ? ['#c3cad0', '#aeb6bd', '#98a1a9', '#8d969e'] : ['#5aa9ff', '#3f8ef8', '#2c6fe8', '#2a66e0'];
+  [0, 0.46, 0.54, 1].forEach((at, i) => g.addColorStop(at, tones[i]));
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.arc(0, 0, d, 0, Math.PI * 2);

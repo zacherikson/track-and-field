@@ -97,6 +97,7 @@ export class DemoScene {
     this.bot = demoBot(this.ev.id);
     this.inner = this.ev.create();
     this.inner.game = this.shadow;
+    this.inner.kids = false; // the real controls
     this.inner.replays = false; // it's here to show how: no round's replay (events/fieldReplay.js)
     this.inner.finish = () => this.finish(); // the results never come up
     this.inner.enter?.();

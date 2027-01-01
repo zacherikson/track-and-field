@@ -1,4 +1,5 @@
 import { text, PAL, FONT_DISPLAY } from '../core/ui.js';
+import { getKidsOn } from '../core/storage.js';
 import { drawIcon } from '../core/icons.js';
 import { chooseGhost } from '../online/ghost.js';
 import { AthletePanel } from './home/athletePanel.js';
@@ -38,7 +39,7 @@ const TAP = 24; // a touch that ends within this of where it started is a tap
  */
 export class HomeScene {
   constructor(tab = 'play') {
-    this.tab = Math.max(0, TABS.indexOf(tab));
+    this.tab = Math.max(0, TABS.indexOf(getKidsOn() ? 'play' : tab));
     this.wantsReleases = true; // swipes need the finger lifts
   }
 
@@ -75,6 +76,7 @@ export class HomeScene {
 
   /** Goes to tab `i` (clamped to the ends). */
   show(i) {
+    if (getKidsOn()) i = TABS.indexOf('play'); // kids mode: just Play
     i = Math.max(0, Math.min(TABS.length - 1, i));
     if (i === this.tab) return;
     this.tab = i;
@@ -125,7 +127,7 @@ export class HomeScene {
         this.press.lost = 0;
         const dx = p.x - this.press.x;
         if (!this.press.dragging && Math.abs(dx) > DRAG && Math.abs(dx) > Math.abs(p.y - this.press.y)) this.press.dragging = true;
-        if (this.press.dragging) this.drag = (this.tab === 0 && dx > 0) || (this.tab === TABS.length - 1 && dx < 0) ? dx * 0.3 : dx;
+        if (this.press.dragging) this.drag = getKidsOn() || (this.tab === 0 && dx > 0) || (this.tab === TABS.length - 1 && dx < 0) ? dx * 0.3 : dx;
       } else if ((this.press.lost += dt) > 0.4) {
         this.press = null; // its lift never came (a dialog took it)
       }
@@ -162,6 +164,7 @@ export class HomeScene {
     ctx.fillRect(0, this.barTop, view.w, 3);
     this.tabBoxes.forEach((b, i) => {
       const on = i === this.tab;
+      if (!on && getKidsOn()) return; // kids mode: nowhere else to go
       const sink = this.tabPressT[i] > 0 ? 3 : 0;
       if (on) {
         const top = b.y - 10 + sink;

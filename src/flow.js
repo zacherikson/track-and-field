@@ -29,7 +29,7 @@ import { roundMark, eventById, EVENTS } from './events/registry.js';
 import { ORDER, TOURNAMENT_KIND } from './tournament/tournament.js';
 import { startLive, endLive, currentLive } from './online/live.js';
 import { resetScars } from './brawl/wounds.js';
-import { getCampaign, setCampaign, markBeaten, canTune } from './core/storage.js';
+import { getCampaign, setCampaign, markBeaten, canTune, kidsMode, getKidsOn } from './core/storage.js';
 import { reportRace } from './online/xp.js';
 import { xpForRace } from './economy/levels.js';
 import { PodiumScene } from './scenes/podiumScene.js';
@@ -40,6 +40,7 @@ import { PodiumScene } from './scenes/podiumScene.js';
  * were. Returns the XP it should be worth (0: none, a guest, or you didn't finish).
  */
 function reportFinish(ev, results, stats) {
+  if (kidsMode()) return 0; // just for fun
   const field = results.filter((r) => !r.ghost);
   const me = field.find((r) => r.isPlayer);
   if (!me || me.status !== 'ok') return 0;
@@ -93,6 +94,7 @@ export const flow = {
     if (meet.active) scene.live = meet.session; // a squad meet's next event
     else if (tournament.live) scene.live = tournament.live; // a live tournament's next event
     else if (liveSurvival.live) scene.live = liveSurvival.live; // live survival's next event
+    if (scene.live) scene.kids = false; // against people: the real thing
     else endLive(); // playing on your own after a live event
     game.setScene(scene);
   },
@@ -152,6 +154,7 @@ export const flow = {
   // Live: the waiting room for an event or the tournament (`kind`), then play with everyone in it (online/live.js).
   // `squad` ({ key, name }): that squad's practice room, which only its members see (Squad tab).
   live: (game, kind, squad = null) => {
+    if (getKidsOn()) return flow.menu(game); // kids mode is vs Computer only
     setCampaign(null);
     endLive();
     tournament.end();
@@ -177,6 +180,7 @@ export const flow = {
   },
   // A squad meet (docs/meets.md): `squad` ({ key, name }) signs you up for its meet.
   meet: (game, squad) => {
+    if (getKidsOn()) return flow.menu(game); // kids mode is vs Computer only
     setCampaign(null);
     endLive();
     tournament.end();

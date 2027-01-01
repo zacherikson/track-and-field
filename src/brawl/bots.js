@@ -17,8 +17,9 @@ const LEVELS = {
 };
 
 export class BotBrain {
-  constructor(fighter, level = 'collegiate') {
+  constructor(fighter, level = 'collegiate', peaceful = false) {
     this.f = fighter;
+    this.peaceful = peaceful; // kids mode: never fights, whatever you do
     this.lv = LEVELS[level] ?? LEVELS.collegiate;
     this.angry = false; // after you: you hit them, or taunted them up close
     this.floored = false; // they've just put you down (to gloat once)
@@ -31,6 +32,7 @@ export class BotBrain {
 
   /** You started it: `me` hit this rival. */
   provoked(me, t) {
+    if (this.peaceful) return;
     if (!this.angry) this.nextSwing = t + rand(0.25, 0.6); // a beat to shake it off
     this.angry = true;
     this.wander = null;

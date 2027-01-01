@@ -1,0 +1,178 @@
+// Kids mode (CONFIG.kids): the five events in the real scenes, played as a small child would, in any way they
+// like: every attempt gets a mark, and nothing counts. Prints how they place against the High School rivals.
+// Run: node --test test/kids.test.mjs (KIDS_RUNS=40 for steadier places; KIDS_LEVEL=pro)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const mem = new Map();
+globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+globalThis.Path2D ??= class {};
+const { makeRig, down, up, LX, RX, W, countingCtx } = await import('./helpers/rig.mjs');
+const { CONFIG } = await import('../src/config.js');
+const { EVENTS } = await import('../src/events/registry.js');
+const { setKidsOn, kidsMode, setCampaign, getBeaten, markBeaten, getTopMarks } = await import('../src/core/storage.js');
+const { counts, recordTopMark } = await import('../src/online/bests.js');
+const { postMark } = await import('../src/online/post.js');
+const { Hurdles110 } = await import('../src/events/hurdles110.js');
+const { HomeScene } = await import('../src/scenes/homeScene.js');
+
+const RUNS = Number(process.env.KIDS_RUNS ?? 4);
+const ctx = countingCtx();
+const rand = (a, b) => a + Math.random() * (b - a);
+
+/** Plays `ev` through: `see` = [min, max] s to find each target; `press(sc, zoneT)` = when JUMP etc. is pressed (null: never). */
+function play(ev, { see = [0.6, 1.1], press = (z) => z + rand(0.5, 1.5), wrong = 0.15, mash = false } = {}) {
+  const sc = ev.create();
+  assert.equal(sc.kids, true);
+  sc.replays = false;
+  const rig = makeRig(sc);
+  sc.enter();
+  let results = false;
+  sc.finish = () => (results = true);
+  let id = 1;
+  const tap = (x) => {
+    rig.at(rig.time, down(++id, x)).at(rig.time + 0.08, up(id, x));
+  };
+  let seen = null;
+  let at = 0;
+  let pressAt = null;
+  let zone = null;
+  const t0 = rig.time;
+  for (let n = 0; !results && rig.time - t0 < 150; n++) {
+    const now = rig.time;
+    if (sc.state === 'waiting' && n % 60 === 30) tap(LX);
+    if (sc.state === 'mark' && now - sc.stateT > 0.6 && n % 60 === 0) tap(LX);
+    const judge = sc.judge ?? sc.runUp?.judge;
+    if (mash && ['race', 'ready', 'run', 'air', 'vault', 'throw'].includes(sc.state) && n % 9 === 0) tap([LX, RX, W / 2][n % 3]);
+    else if (sc.set?.slots && sc.state === 'race' && !sc.set.done) {
+      const key = `${sc.set.sets}:${sc.set.next}`;
+      if (key !== seen) [seen, at] = [key, now + rand(...see)];
+      if (now >= at) {
+        const right = sc.slotPos[sc.set.slots.indexOf(sc.set.next)].x;
+        if (Math.random() < wrong) tap([LX, W / 2, RX][Math.floor(Math.random() * 3)]);
+        else tap(right);
+        at = now + 0.5;
+      }
+    } else if (judge?.target && (sc.state !== 'waiting')) {
+      if (seen !== judge.targetT) [seen, at] = [judge.targetT, now + rand(...see)];
+      if (now >= at) {
+        tap((judge.target === 'L') === Math.random() >= wrong ? LX : RX);
+        at = now + 0.5;
+      }
+    } else if (sc.runUp && !sc.runUp.striding) {
+      if (zone !== sc.runUp.zoneT) [zone, pressAt] = [sc.runUp.zoneT, press(sc.runUp.zoneT)];
+      if (pressAt != null && now >= pressAt) {
+        tap(W / 2);
+        pressAt = null;
+      }
+    }
+    rig.step();
+    if (n % 40 === 0 && !results) sc.render(ctx, rig.game.view);
+    if (sc.after && !results) assert.deepEqual(sc.after.controls.buttons, [], 'no punches');
+  }
+  assert.ok(results, `${ev.id}: got to the results (${sc.state})`);
+  return sc;
+}
+
+/** Your place among the field, and every mark you made. */
+function outcome(sc) {
+  if (sc.athletes) {
+    const m = sc.player.mark;
+    return { marks: [m], place: 1 + sc.athletes.filter((a) => !a.isPlayer && a.mark != null && a.mark < m).length };
+  }
+  const best = sc.best(sc.player);
+  return { marks: sc.player.jumps.map((j) => j.mark ?? null), place: 1 + sc.rivals.filter((r) => (sc.best(r) ?? -1) > best).length };
+}
+
+const on = (level = 'highschool') => {
+  setKidsOn(true);
+  setCampaign(level);
+};
+
+for (const ev of EVENTS) {
+  test(`${ev.id}: a 5-year-old gets a mark every time`, () => {
+    on(process.env.KIDS_LEVEL);
+    const all = Array.from({ length: RUNS }, () => outcome(play(ev)));
+    for (const o of all) for (const m of o.marks) assert.ok(m > 0, `${ev.id}: ${JSON.stringify(o)}`);
+    const marks = all.map((o) => (ev.lowerIsBetter ? Math.min(...o.marks) : Math.max(...o.marks))).sort((a, b) => a - b);
+    console.log(`# ${ev.id}: median ${marks[marks.length >> 1].toFixed(2)}, places ${all.map((o) => o.place).sort().join('')}, won ${Math.round((100 * all.filter((o) => o.place === 1).length) / RUNS)}%`);
+  });
+
+  test(`${ev.id}: mashing everything is fine too`, () => {
+    on();
+    for (const m of outcome(play(ev, { mash: true })).marks) assert.ok(m > 0, `${ev.id}: ${m}`);
+  });
+}
+
+for (const ev of EVENTS.filter((e) => e.rounds || ['longjump', 'polevault', 'javelin'].includes(e.id))) {
+  test(`${ev.id}: too early, or never pressed, still gets a mark, and pressing in time does better`, () => {
+    on();
+    const opts = { see: [0.8, 0.8], wrong: 0 };
+    const worst = (press) => Math.min(...outcome(play(ev, { ...opts, press })).marks.map((m) => m ?? 0));
+    const early = worst((z) => z + 0.35);
+    const good = worst((z) => z + (ev.id === 'javelin' ? 1.8 : 1.2));
+    const never = worst(() => null);
+    console.log(`# ${ev.id}: early ${early.toFixed(2)}, good ${good.toFixed(2)}, never ${never.toFixed(2)}`);
+    assert.ok(early > 0 && never > 0);
+    assert.ok(good > early && good > never, `good ${good}, early ${early}, never ${never}`);
+    assert.ok(early > never || ev.id === 'javelin', 'pressing early beats not pressing');
+  });
+}
+
+test('targets come one at a time, with a pause between', () => {
+  on();
+  const sc = EVENTS.find((e) => e.id === 'sprint100').create();
+  const rig = makeRig(sc);
+  sc.enter();
+  rig.at(rig.time + 0.02, down(1, LX)).at(rig.time + 0.1, up(1, LX));
+  rig.runUntil(() => sc.state === 'race');
+  rig.runTo(rig.time + 0.5);
+  rig.at(rig.time, down(2, sc.target === 'L' ? RX : LX)); // the wrong side: nothing happens
+  rig.runTo(rig.time + 0.1);
+  assert.equal(sc.judge.misses, 0);
+  const t = rig.time;
+  rig.at(t, down(3, sc.target === 'L' ? LX : RX));
+  rig.runTo(t + 0.1);
+  assert.equal(sc.target, null);
+  const back = rig.runUntil(() => sc.target != null, 2);
+  assert.ok(Math.abs(back - t - CONFIG.kids.targets.gap) < 0.03, `${back - t}`);
+});
+
+test('hurdles: four sets of 1 2 3, and never a trip, even with no taps after the first', () => {
+  on();
+  const sc = new Hurdles110(EVENTS.find((e) => e.id === 'hurdles110'));
+  const rig = makeRig(sc);
+  sc.enter();
+  rig.at(rig.time + 0.02, down(1, LX)).at(rig.time + 0.1, up(1, LX));
+  rig.runUntil(() => sc.state === 'race');
+  rig.at(rig.time + 0.5, down(2, sc.slotPos[sc.set.slots.indexOf(1)].x));
+  rig.runUntil(() => sc.player.mark != null, 40);
+  assert.ok(sc.player.mark > 0);
+  assert.equal(sc.set.sets, 4);
+  assert.equal(sc.player.hurdles.trips, 0);
+});
+
+test('nothing counts: no bests, no ticks, no posts; and it all comes back with kids mode off', () => {
+  on();
+  const ev = EVENTS[0];
+  const said = [];
+  assert.equal(counts(), false);
+  assert.equal(recordTopMark(ev, 9), 0);
+  assert.equal(markBeaten('highschool', ev.id), false);
+  postMark(ev, 9, {}, (s) => said.push(s));
+  assert.deepEqual(said, []);
+  assert.deepEqual(getBeaten('highschool'), {});
+  assert.deepEqual(getTopMarks(ev.id), []);
+  setKidsOn(false);
+  assert.equal(kidsMode(), false);
+  assert.equal(counts(), true);
+  assert.equal(ev.create().kids, false);
+  assert.equal(markBeaten('highschool', ev.id), true);
+});
+
+test('the home screen stays on Play', () => {
+  on();
+  assert.equal(new HomeScene('shop').tab, 2);
+  setKidsOn(false);
+  assert.equal(new HomeScene('shop').tab, 0);
+});

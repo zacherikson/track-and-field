@@ -14,7 +14,8 @@ import { bestRelease, polePose, FreePole } from './vaultPhysics.js';
 import { VaultRenderer } from '../render/vaultArena.js';
 import { MarkLines, fieldBest } from './markLines.js';
 import { worldRecord } from '../online/worldRecords.js';
-import { getDifficulty, hasRivals } from '../core/storage.js';
+import { getDifficulty, hasRivals, kidsMode } from '../core/storage.js';
+import { drawKidButton } from '../render/kidButton.js';
 import { venueFor } from '../render/venues.js';
 import { flow } from '../flow.js';
 import { Venue, FIELD_DEPTH } from '../brawl/venue.js';
@@ -93,6 +94,7 @@ export class PoleVault {
     this.lv = { ...aiLevel(CONFIG.ai, this.level), ...aiLevel(this.cfg.ai, this.level) }; // survival: blended to the rival's skill
     this.wantsReleases = true; // hold-and-release controls
     this.thumbs = new Thumbs(); // which thumbs are down, strides included
+    this.kids = kidsMode(); // one VAULT button, and always a height (CONFIG.kids)
   }
 
   enter() {
@@ -111,7 +113,7 @@ export class PoleVault {
       .map((r) => ({ name: r.name, colors: r.colors, isPlayer: false, jumps: [], cadence: rand(...this.lv.cadence) }));
     this.exitBtn = { x: 0, y: 0, w: 44, h: 40 };
     this.stats = { hits: 0, misses: 0, topSpeed: 0 };
-    this.runUp = new RunUp(this.stats); // the 100m's targets and running (runUp.js)
+    this.runUp = new RunUp(this.stats, this.kids); // the 100m's targets and running (runUp.js)
     this.round = 0;
     this.liveField = this.live ? new LiveField(this) : null;
     if (this.liveField) this.rivals = this.liveField.people; // live: just the other players, so every phone has the same results
@@ -158,6 +160,7 @@ export class PoleVault {
     this.runner = this.runUp.begin(-this.cfg.runway, t, liveRandom(this.live, this.live?.stage(this.ev.id, this.round), 'targets')); // live: this round's run-up targets are the same for everyone
     this.thumbs.reset();
     this.holdT = null; // both thumbs down (the plant press)
+    this.tapT = null; // kids mode: when VAULT was pressed
     this.releaseT = null;
     this.plantT = null;
     this.sim = null; // the vault's physics, from the start of the plant zone (vaultPhysics.js)
@@ -246,6 +249,10 @@ export class PoleVault {
       this.stride(side, t);
       return;
     }
+    if (this.kids) {
+      if (this.releaseT == null && (this.state === 'vault' || (this.state === 'run' && this.runUp.settled(t, this.cfg.settle)))) this.tapT ??= t;
+      return;
+    }
     if (this.holdT != null || !(this.state === 'run' || this.state === 'vault')) return;
     // Both thumbs down (one pressed since the pads lit): the plant press.
     if (this.thumbs.both(this.runUp.armT) != null && this.canPlant(t)) this.plantPress(t);
@@ -253,7 +260,7 @@ export class PoleVault {
 
   /** You let go when both thumbs are up: one thumb slipping (or still coming up from a stride) isn't a release. */
   lift(side, e) {
-    if (this.holdT != null && this.releaseT == null && !this.thumbs.anyDown) this.release(e.t);
+    if (!this.kids && this.holdT != null && this.releaseT == null && !this.thumbs.anyDown) this.release(e.t);
   }
 
   /**
@@ -262,11 +269,24 @@ export class PoleVault {
    * (`settle`).
    */
   holdGates() {
+    if (this.kids) return this.kidGates();
     if (this.holdT != null || !((this.state === 'run' && !this.runUp.striding) || this.state === 'vault')) return;
     const t2 = this.thumbs.both(this.runUp.armT);
     if (t2 == null) return;
     const t = this.now;
     if (this.canPlant(t)) this.plantPress(Math.max(t2, t));
+  }
+
+  /** Kids mode: the plant and letting go are done for you, the nearer the plant you pressed VAULT the better. */
+  kidGates() {
+    const K = CONFIG.kids.poleVault;
+    const now = this.now;
+    if (this.holdT == null) {
+      if (this.state === 'vault' || (this.state === 'run' && this.plantDueT != null && now >= this.plantDueT + 0.004)) this.plantPress(now); // within its physics step: on time
+    } else if (this.state === 'vault' && this.releaseT == null && this.idealT != null) {
+      const err = this.tapT == null ? K.none : K.early * clamp((this.plantT - this.tapT) / K.span, 0, 1);
+      if (now >= this.idealT - err) this.release(now);
+    }
   }
 
   /** A press counts anywhere in the plant zone past its first moment (`settle`; early costs you), and up to `lateMiss` after the plant. */
@@ -807,6 +827,7 @@ export class PoleVault {
 
   /** The line under your mark: your plant, release and speed (or why there's no height). */
   markDetail() {
+    if (this.kids) return this.tapT != null ? 'Great vault!' : 'Press VAULT to go higher!';
     const vt = this.vault;
     if (this.mark?.fail || !vt) return this.failWhy ?? 'no press at the plant';
     const when = (dt, early, late) => (Math.abs(dt) < 0.016 ? 'on time' : `${Math.abs(dt).toFixed(2)} s ${dt < 0 ? early : late}`);
@@ -1236,6 +1257,12 @@ export class PoleVault {
     const now = this.now;
     const ru = this.runUp;
     ru.drawTargets(ctx, now, this.state === 'ready' || this.state === 'run');
+    if (this.kids) {
+      // (Still up for a moment on the pole: a late press counts.)
+      const up = (this.state === 'run' && this.plantDueT != null) || (this.state === 'vault' && this.releaseT == null);
+      if (up && this.tapT == null) drawKidButton(ctx, this.game.view, 'VAULT', this.plantDueT - now);
+      return ru.drawRings(ctx, now);
+    }
     const orange = (held) => {
       ru.drawOrange(ctx, held ? 0.86 : 1);
       if (held) {

@@ -54,6 +54,7 @@ export class StrideTargets {
     this.cfg = cfg;
     this.seq = new TargetSequence(cfg, rng);
     this.target = null;
+    this.dueT = null;
     this.lockedUntil = -Infinity;
     this.hits = 0;
     this.misses = 0;
@@ -64,13 +65,24 @@ export class StrideTargets {
     this.seq.reset();
     this.target = this.seq.next();
     this.targetT = t;
+    this.dueT = null; // kids mode: when the next target drops in
     this.lockedUntil = -Infinity;
+  }
+
+  /** Kids mode (`cfg.gap`: s between a hit and the next target): true as the next target drops in. */
+  drop(t) {
+    if (this.dueT == null || t < this.dueT) return false;
+    this.target = this.seq.next();
+    this.targetT = t;
+    this.dueT = null;
+    return true;
   }
 
   press(side, t) {
     if (this.target == null) return 'no target';
     if (t < this.lockedUntil) return 'locked';
     if (side !== this.target) {
+      if (this.cfg.forgiving) return 'ignored'; // kids mode
       this.misses++;
       this.lockedUntil = t + this.cfg.missLockout;
       this.runner.stumble(this.cfg.missGap, t);
@@ -78,6 +90,11 @@ export class StrideTargets {
     }
     if (this.runner.stride(t) !== 'ok') return 'not running';
     this.hits++;
+    if (this.cfg.gap) {
+      this.target = null;
+      this.dueT = t + this.cfg.gap;
+      return 'hit';
+    }
     this.target = this.seq.next();
     this.targetT = t;
     return 'hit';

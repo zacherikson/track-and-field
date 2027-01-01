@@ -1,5 +1,5 @@
 import { BOARDS, SURVIVAL_BOARD } from '../events/registry.js';
-import { getBest, setBest, getGhost, setGhost, getBestTournament, saveBestTournament, addTopMark, forgetTopMarks, getCampaign, getSpecialLevel, getUnposted, setUnposted } from '../core/storage.js';
+import { getBest, setBest, getGhost, setGhost, getBestTournament, saveBestTournament, addTopMark, forgetTopMarks, getCampaign, getSpecialLevel, getUnposted, setUnposted, kidsMode } from '../core/storage.js';
 import { player } from '../athletes/roster.js';
 import { changes } from '../tuning/store.js';
 import { myEntries, fetchGhost, isSignedIn, submitMark } from './firebase.js';
@@ -23,9 +23,12 @@ import { CONFIG } from '../config.js';
  * them up.
  */
 
-/** True if a run made now can be a personal best: tuning is as shipped. */
+/** True if this phone plays the shipped physics (no changed tuning). */
+const shipped = () => changes().length === 0;
+
+/** True if a run made now can be a personal best: tuning is as shipped, and it's not kids mode. */
 export function counts() {
-  return changes().length === 0;
+  return shipped() && !kidsMode();
 }
 
 /**
@@ -70,7 +73,7 @@ function recordingOf(board, mark) {
 /** Tries a waiting mark again. Resolves true to leave this board be for now: it went up, or still can't. */
 async function retryPost(board, entry) {
   const mark = getUnposted(board.id);
-  if (mark == null || !counts()) return false;
+  if (mark == null || !shipped()) return false;
   if (!same(getBest(board.id), mark) || (entry && !beats(board, mark, entry.mark))) {
     setUnposted(board.id, null);
     return false;
@@ -162,7 +165,7 @@ export function forgetBests() {
  * boards took one.
  */
 export async function postBests() {
-  if (!counts()) return 0;
+  if (!shipped()) return 0;
   posted();
   let n = 0;
   for (const board of BOARDS) {

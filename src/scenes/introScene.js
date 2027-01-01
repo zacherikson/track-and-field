@@ -1,7 +1,7 @@
 import { Button, text, slab, chamfer, nameTag, PAL } from '../core/ui.js';
 import { drawIcon } from '../core/icons.js';
 import { pinebrook, westfield, wasatch, olympic, lostStadium, colosseum } from '../render/posterScenery.js';
-import { getBest, getCampaign, getSpecialLevel } from '../core/storage.js';
+import { getBest, getCampaign, getSpecialLevel, kidsMode } from '../core/storage.js';
 import { player, heightOf } from '../athletes/roster.js';
 import { drawFigure, runPose } from '../athletes/stickFigure.js';
 import { formatMark, SPECIAL_EVENTS } from '../events/registry.js';
@@ -55,7 +55,7 @@ export class IntroScene {
     // From the steps, a demo of the event playing itself (demo/demoScene.js), and back here. Not with a clock running (live,
     // a meet) or a run on (a tournament, survival: the demo would play at their venue, against their rivals).
     this.demoBtn =
-      tournament.active || survival.active || liveSurvival.active || meet.active
+      tournament.active || survival.active || liveSurvival.active || meet.active || kidsMode() // (the demos show the real controls)
         ? null
         : new Button({ label: '▶ Watch demo', w: 220, h: 50, size: 20, color: PAL.gold, lip: PAL.goldShade, onTap: () => this.watchDemo() });
     this.best = getBest(this.ev.id);
@@ -180,7 +180,7 @@ export class IntroScene {
     ctx.fillStyle = PAL.gold;
     ctx.fillRect(cx - rule / 2, py + 120, rule, 5);
     text(ctx, `World Record  ${formatMark(this.ev, worldRecord(this.ev))}`, cx, py + 152, { size: 24, font: 'body', weight: 800, color: PAL.ink, maxWidth: rw - 30 });
-    text(ctx, `Your Best  ${formatMark(this.ev, this.best)}`, cx, py + 182, { size: 19, font: 'body', weight: 600, color: PAL.muted });
+    text(ctx, kidsMode() ? 'Kids mode: just for fun' : `Your Best  ${formatMark(this.ev, this.best)}`, cx, py + 182, { size: 19, font: 'body', weight: 600, color: PAL.muted });
     if (this.meet) text(ctx, this.meetLine(), cx, py + 212, { size: 17, font: 'body', weight: 800, color: PAL.orangeShade, maxWidth: rw - 30 });
     if (survival.active) {
       const fresh = survival.index === 0 && survival.round > 1 ? ' · a new rival, and better' : '';

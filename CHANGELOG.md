@@ -6,6 +6,20 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.33.0 — Kids mode
+A **Kids** switch on the Play tab: the five events made easy enough for a 5-year-old, against
+the normal computer rivals (`CONFIG.kids`, `test/kids.test.mjs`).
+- **Running:** the same two sides, with bigger targets and half a second between them. The
+  wrong side does nothing, mashing is fine, and the finish lean is done for you.
+- **Hurdles:** 4, further apart (for everyone), so four sets of 1 2 3. No trips. Stuck for 2 s,
+  and the next number pulses.
+- **Long jump, pole vault, javelin:** one JUMP / VAULT / THROW button at the end; a ring closes
+  in on it at the best moment. No fouls: too early still goes (a bit shorter), and so does no
+  press at all (shorter still).
+- **Nothing counts:** no leaderboards, bests, ghosts, XP or campaign ticks. Every level is open.
+- While it's on, the home screen is just Play, vs Computer. After an event you can walk about
+  and emote, but nobody fights.
+
 ## 1.32.0 — The round's replay
 After every round of the long jump, pole vault and javelin everyone's attempt is shown again,
 as in the original: all on the one runway, 4 m apart, the worst first and the best last

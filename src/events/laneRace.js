@@ -131,7 +131,7 @@ export class LaneRace {
       const isPlayer = lane === cfg.playerLane;
       if ((this.live || !hasRivals() || !rivalLanes.has(lane)) && !isPlayer) continue; // Training: just you (and your ghost)
       const who = isPlayer ? chosenPlayer(this.ev.id) : rivals.pop();
-      const runner = this.makeRunner(cfg.startX);
+      const runner = this.makeRunner(cfg.startX, isPlayer);
       athletes.push({
         lane,
         isPlayer,
@@ -234,7 +234,7 @@ export class LaneRace {
 
   /** A rival's thumbs. `prev` is their controller from the last race (keeps their pace). */
   /** An athlete's physics (the hurdles have their own). */
-  makeRunner(startX) {
+  makeRunner(startX, isPlayer = false) {
     return new Runner(undefined, undefined, startX);
   }
 
@@ -484,6 +484,7 @@ export class LaneRace {
       r.carry();
       if (a.isPlayer) this.carryT = t;
     }
+    if (this.kids && a.isPlayer && r.mode === 'carry' && D - r.x <= r.idealDipDistance()) r.lean(); // kids mode: done for you
     a.ai?.update(t, dt, r.x / D, D - r.x);
     r.update(dt, t);
     this.afterStep?.(a, t + dt);

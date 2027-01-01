@@ -2,7 +2,7 @@ import { Button, text, slab, chamfer, PAL, FONT_DISPLAY } from '../core/ui.js';
 import { drawIcon } from '../core/icons.js';
 import { ordinal } from '../core/math.js';
 import { formatMark } from '../events/registry.js';
-import { submitBest, saveGhostIfBetter, getCampaign, markBeaten, LEVEL_NAMES } from '../core/storage.js';
+import { submitBest, saveGhostIfBetter, getCampaign, kidsMode, markBeaten, LEVEL_NAMES } from '../core/storage.js';
 import { formatAmount } from '../economy/currencies.js';
 import { postMark } from '../online/post.js';
 import { counts, recordTopMark } from '../online/bests.js';
@@ -66,7 +66,7 @@ export class StandingsScene {
     this.myPts = this.rows.find((r) => r.isPlayer)?.pts ?? 0;
     this.myPlace = this.table.findIndex((t) => t.isPlayer) + 1;
     // Champion of a campaign tournament: ticked off.
-    this.campaignWin = this.final && !tournament.live && this.myPlace === 1 && !!getCampaign();
+    this.campaignWin = this.final && !tournament.live && this.myPlace === 1 && !!getCampaign() && !kidsMode();
     if (this.campaignWin) markBeaten(getCampaign(), 'tournament');
     // How you stand against your best recorded tournament after as many events.
     const best = this.final ? null : tournament.bestAfter(tournament.history.length);

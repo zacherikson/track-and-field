@@ -1,4 +1,4 @@
-import { getGhost, getGhostOn, getBestTournament, getCampaign } from '../core/storage.js';
+import { getGhost, getGhostOn, getBestTournament, getCampaign, kidsMode } from '../core/storage.js';
 import { tournament } from '../tournament/tournament.js';
 import { chosenGhost } from './ghost.js';
 import { survival } from '../survival/survival.js';
@@ -14,7 +14,7 @@ import { survival } from '../survival/survival.js';
  * old, or from the network).
  */
 export function pickGhost(ev, valid) {
-  if (getCampaign() || survival.active) return null; // racing a rival: no ghost
+  if (getCampaign() || survival.active || kidsMode()) return null; // racing a rival (or kids mode): no ghost
   if (tournament.active) {
     const g = getGhostOn() ? getBestTournament()?.events?.[ev.id]?.ghost : null;
     return valid(g) ? { name: 'Best tournament', data: g, overlay: true } : null;

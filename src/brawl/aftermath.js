@@ -1,5 +1,5 @@
 import { text, chamfer, slab, PAL, FONT_BODY, FONT_DISPLAY } from '../core/ui.js';
-import { getDifficulty } from '../core/storage.js';
+import { getDifficulty, kidsMode } from '../core/storage.js';
 import { Brawl } from './brawl.js';
 import { BrawlControls } from './controls.js';
 import { BotBrain } from './bots.js';
@@ -35,6 +35,7 @@ export class Aftermath {
    */
   constructor(game, venue, me, { live = null, key = '', lookup = null, pose = null } = {}) {
     this.game = game;
+    this.peaceful = !live && kidsMode(); // kids mode: walk about and emote, nobody fights
     game.input.wantReleases = true; // the stick is held
     this.venue = venue;
     this.lookup = lookup;
@@ -43,7 +44,7 @@ export class Aftermath {
     this.brawl.t = game.time; // (people join before its first step)
     this.join({ ...me, isMe: true, id: live ? live.uid : 'me', scarKey: 'me' }, pose);
     this.live = live ? new LiveBrawl(this.brawl, live, key, (uid, b) => this.arrive(uid, b)) : null;
-    this.controls = new BrawlControls(game.input);
+    this.controls = new BrawlControls(game.input, this.peaceful);
     this.age = 0;
     this.pending = []; // moves pressed while busy: { m, t }
     this.layout(game.view);
@@ -65,7 +66,7 @@ export class Aftermath {
     f.bornT = this.brawl.t;
     // Offline, the others are computer rivals (bots.js): they stand a moment before wandering off.
     if (!f.isMe && !f.remote) {
-      f.brain = new BotBrain(f, getDifficulty());
+      f.brain = new BotBrain(f, getDifficulty(), this.peaceful);
       f.brain.nextStroll = this.brawl.t + 2 + Math.random() * 4;
     }
     return f;

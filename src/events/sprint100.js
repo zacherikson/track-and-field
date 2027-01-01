@@ -2,6 +2,8 @@ import { CONFIG } from '../config.js';
 import { LaneRace } from './laneRace.js';
 import { StrideTargets } from './strideTargets.js';
 import { liveRandom } from '../core/random.js';
+import { Runner } from '../athletes/runner.js';
+import { kidsMode } from '../core/storage.js';
 import { ORANGE, blinkLit, drawPad, drawX } from '../render/pads.js';
 import { drawDrop, drawHitRing } from '../render/targetPads.js';
 import { isReplayable } from '../online/ghost.js';
@@ -44,10 +46,12 @@ export class Sprint100 extends LaneRace {
     // The shared rival levels, with the 100m's slower start (CONFIG.sprint100.ai).
     this.difficulty = { ...this.difficulty, ...aiLevel(CONFIG.sprint100.ai, this.level) };
     this.recordGhost = true;
+    this.kids = kidsMode();
   }
 
   enter() {
-    const r = CONFIG.sprint100.pads.radius;
+    if (this.kids) this.cfg = { ...this.cfg, ...CONFIG.kids.lane };
+    const r = this.kids ? CONFIG.kids.radius : CONFIG.sprint100.pads.radius;
     this.pads = { L: { home: { x: 0, y: 0 }, r }, R: { home: { x: 0, y: 0 }, r } };
     this.missSide = null; // side of the last wrong tap (✕ shows there briefly)
     this.missT = -Infinity;
@@ -56,7 +60,14 @@ export class Sprint100 extends LaneRace {
     const like = { runner: CONFIG.runner, dip: CONFIG.dip };
     this.ghostSpec = this.live || !this.ev.ghosts ? null : pickGhost(this.ev, (d) => isReplayable(d, like)); // a live race has real people instead
     super.enter();
-    this.judge = new StrideTargets(this.player.runner, CONFIG.sprint100.targets);
+    this.judge = new StrideTargets(this.player.runner, this.kids ? { ...CONFIG.sprint100.targets, ...CONFIG.kids.targets } : CONFIG.sprint100.targets);
+  }
+
+  makeRunner(startX, isPlayer) {
+    if (!this.kids || !isPlayer) return super.makeRunner(startX);
+    const r = new Runner({ ...CONFIG.runner, ...CONFIG.kids.race }, undefined, startX);
+    r.mashable = false;
+    return r;
   }
 
   /** The targets' random numbers (`what`: which run of them): live, the same for everyone in the room (core/random.js). */
@@ -120,6 +131,7 @@ export class Sprint100 extends LaneRace {
 
   updateControls() {
     const now = this.game.time;
+    if (this.state === 'race' && this.player.runner.mode === 'run' && this.judge.drop(now)) this.spawnT = now;
     this.rings = this.rings.filter((ring) => now - ring.t0 < CONFIG.sprint100.pads.hitRing.duration);
   }
 
@@ -130,7 +142,7 @@ export class Sprint100 extends LaneRace {
     if (mode === 'run' && this.target) {
       drawDrop(ctx, this.pads[this.target], now - this.spawnT, CONFIG.sprint100.pads);
       if (now - this.missT < CONFIG.sprint100.pads.missX) drawX(ctx, this.pads[this.missSide].home.x, this.pads[this.missSide].home.y);
-    } else if (mode === 'carry' && blinkLit(now - this.carryT, CONFIG.dip.blink)) {
+    } else if (mode === 'carry' && !this.kids && blinkLit(now - this.carryT, CONFIG.dip.blink)) {
       // The lean pads blink, as in the original (looks only: a press counts lit or not).
       drawPad(ctx, ORANGE, this.pads.L.home.x, this.pads.L.home.y, this.pads.L.r);
       drawPad(ctx, ORANGE, this.pads.R.home.x, this.pads.R.home.y, this.pads.R.r);

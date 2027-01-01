@@ -2,7 +2,7 @@ import { unlockedAt } from '../economy/items.js';
 import { Button, text, slab, chamfer, PAL } from '../core/ui.js';
 import { ordinal } from '../core/math.js';
 import { formatMark } from '../events/registry.js';
-import { getBest, submitBest, getCampaign, getBeaten, saveGhostIfBetter, canTune, getSpecialLevel, LEVEL_NAMES } from '../core/storage.js';
+import { getBest, submitBest, getCampaign, getBeaten, saveGhostIfBetter, canTune, getSpecialLevel, kidsMode, LEVEL_NAMES } from '../core/storage.js';
 import { postMark } from '../online/post.js';
 import { counts, recordTopMark } from '../online/bests.js';
 import { worldRecord, isWorldRecord } from '../online/worldRecords.js';
@@ -46,7 +46,7 @@ export class ResultScene {
     this.place = this.results.indexOf(me) + 1;
     // Won in a campaign: this event is ticked off (flow.results did the ticking).
     const level = getCampaign();
-    this.beaten = !!level && !this.stats?.live && this.results.find((r) => !r.ghost) === me && getBeaten(level)[this.ev.id];
+    this.beaten = !!level && !kidsMode() && !this.stats?.live && this.results.find((r) => !r.ghost) === me && getBeaten(level)[this.ev.id];
     const prevBest = getBest(this.ev.id);
     // Only runs that could go on the online board count as a best (online/bests.js).
     this.newPB = me.status === 'ok' && counts() && submitBest(this.ev.id, me.mark, this.ev.lowerIsBetter);

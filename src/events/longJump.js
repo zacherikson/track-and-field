@@ -14,7 +14,8 @@ import { MarkLines, fieldBest } from './markLines.js';
 import { worldRecord } from '../online/worldRecords.js';
 import { RunwayRenderer, runwayZones } from '../render/runway.js';
 import { SandSpray, drawLip } from '../render/sand.js';
-import { getDifficulty, hasRivals } from '../core/storage.js';
+import { getDifficulty, hasRivals, kidsMode } from '../core/storage.js';
+import { drawKidButton } from '../render/kidButton.js';
 import { venueFor } from '../render/venues.js';
 import { flow } from '../flow.js';
 import { Venue, FIELD_DEPTH } from '../brawl/venue.js';
@@ -63,6 +64,7 @@ export class LongJump {
     this.lv = { ...aiLevel(CONFIG.ai, this.level), ...aiLevel(this.cfg.ai, this.level) }; // survival: blended to the rival's skill
     this.wantsReleases = true; // the orange pads take holds: Input queues the lifts too (core/thumbs.js)
     this.thumbs = new Thumbs();
+    this.kids = kidsMode(); // one JUMP button, and no fouls (CONFIG.kids)
   }
 
   enter() {
@@ -78,7 +80,7 @@ export class LongJump {
       .map((r) => ({ name: r.name, colors: r.colors, isPlayer: false, jumps: [], cadence: rand(...this.lv.cadence) }));
     this.exitBtn = { x: 0, y: 0, w: 44, h: 40 };
     this.stats = { hits: 0, misses: 0, topSpeed: 0 };
-    this.runUp = new RunUp(this.stats); // the 100m's targets and running (runUp.js)
+    this.runUp = new RunUp(this.stats, this.kids); // the 100m's targets and running (runUp.js)
     this.round = 0;
     this.liveField = this.live ? new LiveField(this) : null;
     if (this.liveField) this.rivals = this.liveField.people; // live: just the other players, so every phone has the same results
@@ -117,6 +119,7 @@ export class LongJump {
     this.runner = this.runUp.begin(-this.cfg.runway, t, liveRandom(this.live, this.live?.stage(this.ev.id, this.round), 'targets')); // live: this round's run-up targets are the same for everyone
     this.press = { L: -Infinity, R: -Infinity };
     this.thumbs.reset();
+    this.tapT = null; // kids mode: when JUMP was pressed
     this.jump = null; // { x0, v, t0, path, apexT, stretchT, stretchK, early, foul, x, y, landT }: x, y = the point the physics flies (your feet)
     this.mark = null; // this round's result: { mark } or { foul: true }
     this.sand = new SandSpray();
@@ -181,7 +184,10 @@ export class LongJump {
       const action = this.mapInput(e);
       if (action == null) continue;
       if ((this.state === 'ready' || this.state === 'run') && this.runUp.striding) this.stride(action, e.t);
-      else if (this.state === 'run' && !this.runUp.striding) {
+      else if (this.kids) {
+        // JUMP: in the zone (past your last strides), or a little late, as long as you're still going up.
+        if ((this.state === 'run' && this.runUp.settled(e.t, this.cfg.settle)) || (this.state === 'air' && e.t < this.jump.apexT)) this.tapT ??= e.t;
+      } else if (this.state === 'run' && !this.runUp.striding) {
         // A snap chord, or both thumbs now down (one pressed since the pads lit).
         const both = this.chord(action, e.t) || this.thumbs.both(this.runUp.armT) != null;
         if (both && this.runUp.settled(e.t, this.cfg.settle)) this.takeoff(e.t);
@@ -210,6 +216,7 @@ export class LongJump {
    * then. A snap tap has already been taken by the event loop.
    */
   holdGates(end) {
+    if (this.kids) return this.kidGates();
     if (this.state === 'run' && this.runUp.settled(this.now, this.cfg.settle)) {
       const t2 = this.thumbs.both(this.runUp.armT);
       if (t2 != null) this.takeoff(Math.max(t2, this.now));
@@ -218,6 +225,16 @@ export class LongJump {
       const t2 = j.early ? null : this.thumbs.both(j.apexT - this.cfg.stretch.grace);
       if (t2 != null) this.stretch(Math.max(t2, j.apexT));
     }
+  }
+
+  /** Kids mode: the jump when JUMP is pressed (not before `earliest`), or at the line whatever happens; pressed, you stretch too. */
+  kidGates() {
+    const K = CONFIG.kids.longJump;
+    const r = this.runner;
+    if (this.state === 'run' && !this.runUp.striding) {
+      const atLine = r.x + 2 * r.v * CONFIG.loop.fixedStep >= 0;
+      if (atLine || (this.tapT != null && r.x >= -K.earliest)) this.takeoff(this.now);
+    } else if (this.state === 'air' && this.tapT != null && this.jump.stretchT == null && this.now >= this.jump.apexT + K.stretch) this.stretch(this.now);
   }
 
   stride(side, t) {
@@ -663,6 +680,10 @@ export class LongJump {
     const now = this.now;
     const ru = this.runUp;
     ru.drawTargets(ctx, now, this.state === 'ready' || this.state === 'run');
+    if (this.kids) {
+      if (this.state === 'run' && !ru.striding && this.tapT == null) drawKidButton(ctx, this.game.view, 'JUMP', -this.runner.x / this.runner.v);
+      return ru.drawRings(ctx, now);
+    }
     if (this.state === 'run' && ru.blinkOn(now, this.cfg.blink)) ru.drawOrange(ctx);
     const j = this.jump;
     if (this.state === 'air' && now >= j.apexT && j.stretchT == null && !j.early) ru.drawOrange(ctx);
@@ -719,6 +740,7 @@ export class LongJump {
       const stretch = j.early ? 'stretched too early' : j.stretchT == null ? 'no stretch' : `stretch ${Math.round(j.stretchK * 100)}%`;
       detail = m.foul ? 'came down short of the line' : `took off ${cm(j.x0)} cm before the line · ${stretch}`;
     }
+    if (this.kids) detail = this.tapT != null ? 'Great jump!' : 'Press JUMP to go further!';
     text(ctx, detail, cx, 192, { size: 14, weight: 500, color: 'rgba(255,255,255,0.75)', maxWidth: w - 30 });
     // Standings: everyone's best so far.
     const all = [this.player, ...this.rivals].map((a) => ({ a, b: this.best(a) }));

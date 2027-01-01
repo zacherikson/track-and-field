@@ -61,6 +61,7 @@ export class Relay4x100 extends Sprint100 {
     super(ev);
     this.cfg = { ...CONFIG.sprint100, ...CONFIG.relay };
     this.recordGhost = false;
+    this.kids = false; // kids mode is the five events
     this.level = getSpecialLevel(); // Special Events' RIVALS toggle (the campaigns don't come into it)
     this.difficulty = CONFIG.ai[this.level];
   }

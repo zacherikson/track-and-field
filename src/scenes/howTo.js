@@ -1,4 +1,5 @@
 import { text, roundRect, chamfer, FONT, FONT_DISPLAY, FONT_BODY, PAL } from '../core/ui.js';
+import { kidsMode } from '../core/storage.js';
 import { drawIcon as drawSymbol } from '../core/icons.js';
 import { GREEN, ORANGE, drawPad, drawNumberButton, drawX } from '../render/pads.js';
 
@@ -118,6 +119,33 @@ export const HOW_TO = {
   },
 };
 
+const TAP_KID = { icon: 'tap', text: 'Tap the green buttons to run. Take your time: the next one comes after a moment.' };
+const kidSteps = (glyph, label, text, keep) => ({
+  strip: [{ icon: 'tap', label: 'Run' }, { icon: 'kid', glyph, label }],
+  steps: [TAP_KID, { icon: 'kid', glyph, text }, { symbol: 'star', text: keep }],
+  keys: `← → run · Space ${label.toLowerCase()}`,
+});
+/** Kids mode's controls (CONFIG.kids). */
+const HOW_TO_KIDS = {
+  sprint100: {
+    strip: [{ icon: 'tap', label: 'Run' }],
+    steps: [TAP_KID, { symbol: 'star', text: 'The wrong side does nothing. Just keep going to the line!' }],
+    keys: '← → run',
+  },
+  hurdles110: {
+    strip: [{ icon: 'nums', label: 'Tap 1 2 3' }],
+    steps: [
+      { icon: 'nums', text: 'Count to three: tap 1, then 2, then 3. Four times!' },
+      { symbol: 'star', text: 'You jump the hurdles by yourself, and you never trip.' },
+    ],
+    keys: '1 2 3 (or ← ↓ →)',
+  },
+  longjump: kidSteps('JUMP', 'Jump', 'At the end, press JUMP. One press does it all.', 'Closer to the line goes further. Too early is fine: you still jump.'),
+  polevault: kidSteps('VAULT', 'Vault', 'At the end, press VAULT. One press does it all.', 'Closer to the bar goes higher. Too early is fine: you still go over.'),
+  javelin: kidSteps('THROW', 'Throw', 'At the end, press THROW. One press does it all.', 'Closer to the line goes further. You can’t step over it.'),
+};
+const howTo = (id) => (kidsMode() && HOW_TO_KIDS[id]) || HOW_TO[id];
+
 const BLUE = { hi: '#bfe0ff', mid: '#2f80ff', lo: '#1347b8' };
 
 /** One step's (or strip item's) icon, centred at (x, y), about `r` in radius. */
@@ -154,6 +182,10 @@ export function drawIcon(ctx, item, x, y, r) {
     case 'blue':
       drawPad(ctx, BLUE, x, y, r);
       text(ctx, item.glyph ?? '', x, y + 1, { size: Math.round(r * 0.42), weight: 900, color: '#fff', shadow: true, maxWidth: r * 1.6 });
+      return;
+    case 'kid':
+      drawPad(ctx, ORANGE, x, y, r);
+      text(ctx, item.glyph, x, y + 1, { size: Math.round(r * 0.42), weight: 900, color: '#fff', shadow: true, maxWidth: r * 1.5 });
       return;
     case 'gears': {
       const gr = r * 0.62;
@@ -214,7 +246,7 @@ function drawTag(ctx, label, x, y, r) {
 
 /** The height drawSteps needs for event `id`'s steps at row height `rowH`. */
 export function stepsHeight(id, rowH) {
-  return (HOW_TO[id]?.steps.length ?? 0) * rowH;
+  return (howTo(id)?.steps.length ?? 0) * rowH;
 }
 
 /**
@@ -222,7 +254,7 @@ export function stepsHeight(id, rowH) {
  * the left, the line beside it, one row of `rowH` each. Then the keyboard line.
  */
 export function drawSteps(ctx, id, x, y, w, rowH = 58) {
-  const how = HOW_TO[id];
+  const how = howTo(id);
   if (!how) return;
   const r = Math.min(24, rowH * 0.4);
   const iconX = x + 44;
@@ -259,7 +291,7 @@ function wrapText(ctx, str, x, cy, maxW, style) {
  * the words' and arrows' colours; `font`: ui.js text()'s (the poster card: 'display').
  */
 export function drawStrip(ctx, id, cx, y, { width = 450, ink = '#fff', arrow = 'rgba(255,255,255,0.45)', font } = {}) {
-  const strip = HOW_TO[id]?.strip ?? [];
+  const strip = howTo(id)?.strip ?? [];
   const gap = strip.length > 1 ? Math.min(150, (width - 70) / (strip.length - 1)) : 0;
   const x0 = cx - ((strip.length - 1) * gap) / 2;
   strip.forEach((s, i) => {

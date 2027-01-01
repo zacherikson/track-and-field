@@ -8,6 +8,7 @@ import { liveRandom } from '../core/random.js';
 import { hurdlePose, tripPose } from '../athletes/stickFigure.js';
 import { ORANGE, RIM, blinkLit, drawPad, drawX, drawNumberButton } from '../render/pads.js';
 import { isTrace, TracePlayer } from '../online/trace.js';
+import { kidsMode } from '../core/storage.js';
 import { pickGhost } from '../online/ghosts.js';
 
 const SLOT_KEYS = [['ArrowLeft', 'KeyA'], ['ArrowDown', 'KeyS'], ['ArrowRight', 'KeyD']];
@@ -48,10 +49,15 @@ export class Hurdles110 extends LaneRace {
     super(ev, { ...CONFIG.sprint100, ...CONFIG.hurdles110 });
     // Same rival skill levels, with set-reading speeds for hurdles.
     this.difficulty = { ...aiLevel(CONFIG.ai, this.level), ...aiLevel(this.cfg.ai, this.level) };
+    this.kids = kidsMode();
     this.traceProps = ev.traceProps; // one number per frame: the hurdles knocked down so far (a bit each)
   }
 
   enter() {
+    if (this.kids) {
+      const K = CONFIG.kids;
+      this.cfg = { ...this.cfg, ...K.lane, forgiving: true, hurdles: { ...this.cfg.hurdles, ...K.course }, buttons: { ...this.cfg.buttons, radius: K.numbers.radius } };
+    }
     this.runnerParams = { ...CONFIG.runner, ...this.cfg.runner };
     this.positions = hurdlePositions(this.cfg.hurdles);
     this.slotPos = [0, 1, 2].map(() => ({ x: 0, y: 0 }));
@@ -61,7 +67,12 @@ export class Hurdles110 extends LaneRace {
     this.set = new ButtonSet(this.player.runner, this.cfg, liveRandom(this.live, this.stage, 'buttons')); // live: the same sets for everyone
   }
 
-  makeRunner(startX) {
+  makeRunner(startX, isPlayer) {
+    if (this.kids && isPlayer) {
+      const r = new Hurdler({ ...this.runnerParams, ...CONFIG.kids.hurdles }, undefined, startX);
+      r.mashable = false;
+      return r;
+    }
     return new Hurdler(this.runnerParams, undefined, startX);
   }
 
@@ -244,10 +255,12 @@ export class Hurdles110 extends LaneRace {
         if (set.state[i] !== 'live') return;
         ctx.save();
         ctx.globalAlpha = fade;
-        drawNumberButton(ctx, x, y, r, n);
+        // Kids mode: stuck for a moment, and the number to tap next pulses.
+        const stuck = this.kids && n === set.next && now - set.hitT > CONFIG.kids.numbers.hint;
+        drawNumberButton(ctx, x, y, stuck ? r * (1.06 + 0.1 * Math.sin(now * 7)) : r, n);
         ctx.restore();
       });
-    } else if (mode === 'carry' && blinkLit(now - this.carryT, CONFIG.dip.blink)) {
+    } else if (mode === 'carry' && !this.kids && blinkLit(now - this.carryT, CONFIG.dip.blink)) {
       // The lean pads blink, as in the original (looks only: a press counts lit or not).
       drawPad(ctx, ORANGE, this.slotPos[0].x, this.slotPos[0].y, r);
       drawPad(ctx, ORANGE, this.slotPos[2].x, this.slotPos[2].y, r);

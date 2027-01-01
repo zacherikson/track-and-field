@@ -42,6 +42,7 @@ export class ButtonSet {
     this.state = ['live', 'live', 'live']; // per slot: 'live' | 'hit' | 'lost'
     this.lostT = [0, 0, 0]; // when each slot was lost (its ✕ shows briefly)
     this.shownT = -Infinity;
+    this.hitT = -Infinity; // the last right tap, or the set appearing
     this.hits = 0;
     this.misses = 0;
     this.sets = 0;
@@ -61,6 +62,7 @@ export class ButtonSet {
 
   /** The set's mistakes: wrong taps, or one if there were none but it isn't finished. */
   get mistakes() {
+    if (this.cfg.forgiving) return 0; // kids mode: no trips
     return mistakesIn(this.state.filter((s) => s === 'lost').length, this.done);
   }
 
@@ -68,7 +70,7 @@ export class ButtonSet {
   start(t) {
     this.slots = shuffled(this.rng);
     this.state = ['live', 'live', 'live'];
-    this.shownT = t;
+    this.shownT = this.hitT = t;
     this.sets++;
   }
 
@@ -82,6 +84,7 @@ export class ButtonSet {
     if (this.done) return 'no target';
     if (this.state[slot] !== 'live') return 'cleared slot';
     if (this.slots[slot] !== this.next) {
+      if (this.cfg.forgiving) return 'ignored'; // kids mode: look again
       this.misses++;
       this.state[slot] = 'lost';
       this.lostT[slot] = t;
@@ -92,6 +95,7 @@ export class ButtonSet {
     if (this.runner.stride(t) !== 'ok') return 'not running';
     this.hits++;
     this.state[slot] = 'hit';
+    this.hitT = t;
     this.finishIfDone(t);
     return 'hit';
   }

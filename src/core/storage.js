@@ -298,6 +298,7 @@ let fresh = null;
 
 /** Ticks `id` off in campaign `level`. Returns true if it's new. */
 export function markBeaten(level, id) {
+  if (kidsMode()) return false; // just for fun
   const data = load();
   data.beaten ??= {};
   const key = saveKey(level);
@@ -326,6 +327,27 @@ export function setGhostOn(on) {
   const data = load();
   data.ghost = on;
   save(data);
+}
+
+/**
+ * KIDS MODE (the KIDS switch on the Play tab, CONFIG.kids): the five events made
+ * easy enough for a 5-year-old, against the normal rivals. Nothing counts while
+ * it's on, and the home screen is just the Play tab, vs Computer.
+ */
+export function getKidsOn() {
+  return load().kids === true;
+}
+
+export function setKidsOn(on) {
+  const data = load();
+  if (on) data.kids = true;
+  else delete data.kids;
+  save(data);
+}
+
+/** Whether an event started now is the kids' version (never survival). */
+export function kidsMode() {
+  return !survival.active && getKidsOn();
 }
 
 /** Whether the menu music plays (the speaker chips on the home screen; on unless turned off). */

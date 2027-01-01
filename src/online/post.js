@@ -1,6 +1,7 @@
 import { formatMark } from '../events/registry.js';
 import { counts, posted, waitToPost } from './bests.js';
 import { submitMark, isSignedIn } from './firebase.js';
+import { kidsMode } from '../core/storage.js';
 import { noteTopMark } from './worldRecords.js';
 
 /**
@@ -11,6 +12,7 @@ import { noteTopMark } from './worldRecords.js';
  */
 export function postMark(board, mark, ghost, onStatus) {
   if (!board.online || mark == null || (board.ghosts && !ghost)) return;
+  if (kidsMode()) return; // just for fun
   if (!isSignedIn()) {
     onStatus('Sign in on your Profile to go on the online leaderboard');
     return;

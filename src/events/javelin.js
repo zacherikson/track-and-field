@@ -13,7 +13,8 @@ import { sparkAt, tipTime, flightPath, rivalThrow } from './javelinRules.js';
 import { JavelinRenderer, drawJavelin } from '../render/javelinField.js';
 import { MarkLines, fieldBest } from './markLines.js';
 import { worldRecord } from '../online/worldRecords.js';
-import { getDifficulty, hasRivals } from '../core/storage.js';
+import { getDifficulty, hasRivals, kidsMode } from '../core/storage.js';
+import { drawKidButton } from '../render/kidButton.js';
 import { venueFor } from '../render/venues.js';
 import { flow } from '../flow.js';
 import { Venue, FIELD_DEPTH } from '../brawl/venue.js';
@@ -59,6 +60,7 @@ export class Javelin {
     this.lv = { ...aiLevel(CONFIG.ai, this.level), ...aiLevel(this.cfg.ai, this.level) }; // survival: blended to the rival's skill
     this.wantsReleases = true; // press-and-hold controls
     this.thumbs = new Thumbs(); // which thumbs are down, strides included
+    this.kids = kidsMode(); // one THROW button, and no fouls (CONFIG.kids)
   }
 
   enter() {
@@ -73,7 +75,7 @@ export class Javelin {
     this.exitBtn = { x: 0, y: 0, w: 44, h: 40 };
     this.ffBtn = { x: 0, y: 0, r: 34 };
     this.stats = { hits: 0, misses: 0, topSpeed: 0 };
-    this.runUp = new RunUp(this.stats); // the 100m's targets and running (runUp.js)
+    this.runUp = new RunUp(this.stats, this.kids, CONFIG.kids.javelin.runUp); // the 100m's targets and running (runUp.js)
     this.round = 0;
     this.liveField = this.live ? new LiveField(this) : null;
     if (this.liveField) this.rivals = this.liveField.people; // live: just the other players, so every phone has the same results
@@ -192,6 +194,7 @@ export class Javelin {
       this.stride(side, t);
       return;
     }
+    if (this.kids) return this.kidPress(t);
     if (this.state !== 'run' || this.holdT != null) return;
     // Both down, however far apart (one pressed since the pads lit; the other
     // may still be down from the last stride): you're holding.
@@ -205,13 +208,14 @@ export class Javelin {
    * throw waits, and doesn't happen if both are down again inside the window.
    */
   lift(side, e) {
-    if (this.state !== 'run' || this.holdT == null || this.thumbs.bothDown) return;
+    if (this.kids || this.state !== 'run' || this.holdT == null || this.thumbs.bothDown) return;
     if (e.t - this.holdT < this.cfg.regrip) this.liftT ??= e.t;
     else this.letGo(e.t);
   }
 
   /** A hold, checked every step at `end`: both thumbs down in the zone and not yet holding (the event loop takes presses as they come). */
   holdGates(end) {
+    if (this.kids) return this.kidGates();
     if (this.state === 'run' && this.liftT != null) {
       if (this.thumbs.bothDown) this.liftT = null; // gripped again: still holding
       else if (end >= this.holdT + this.cfg.regrip) return this.letGo(this.liftT); // it was a throw, when the thumb came up
@@ -219,6 +223,36 @@ export class Javelin {
     if (this.state !== 'run' || this.runUp.striding || this.holdT != null) return;
     const t2 = this.thumbs.both(this.runUp.armT);
     if (t2 != null) this.holdT = Math.max(t2, this.now);
+  }
+
+  /** Kids mode: THROW is up (from `from` m before the line). */
+  get kidReady() {
+    return this.state === 'run' && !this.runUp.striding && this.runner.x >= -CONFIG.kids.javelin.from;
+  }
+
+  /** Kids mode, THROW: it's thrown now, drawn back just right. A little late (it's going by itself), and that still counts. */
+  kidPress(t) {
+    const s = this.shot;
+    if (this.kidReady) {
+      this.holdT = t - tipTime(this.cfg);
+      this.letGo(t);
+    } else if (this.state === 'throw' && s.auto && t < s.outT) {
+      s.auto = false;
+      s.held = tipTime(this.cfg);
+      s.path = flightPath({ releaseX: s.x0, v: s.v, held: s.held }, this.cfg);
+      Object.assign(s, { deg: s.path.deg, T: s.path.time, foul: s.path.mark == null });
+    }
+  }
+
+  /** Kids mode: the arm goes back by itself, and at the line it's thrown whatever happens. */
+  kidGates() {
+    if (this.state !== 'run' || this.runUp.striding) return;
+    const r = this.runner;
+    this.holdT ??= this.now;
+    if (r.x + r.v * (this.cfg.throw.runOn + 2 * CONFIG.loop.fixedStep) < -0.1) return;
+    this.holdT = this.now - tipTime(this.cfg) * CONFIG.kids.javelin.none;
+    this.letGo(this.now);
+    this.shot.auto = true;
   }
 
   stride(side, t) {
@@ -528,7 +562,7 @@ export class Javelin {
 
   /** Where the spark is on the javelin (0 = tail, 1 = tip): it stays where it was when you let go. null: no hold yet. */
   sparkS() {
-    if (this.holdT == null) return null;
+    if (this.holdT == null || this.kids) return null;
     return sparkAt(this.shot ? this.shot.held : this.now - this.holdT, this.cfg);
   }
 
@@ -834,7 +868,10 @@ export class Javelin {
     const now = this.now;
     const ru = this.runUp;
     ru.drawTargets(ctx, now, this.state === 'ready' || this.state === 'run');
-    if (this.state === 'run' && !ru.striding) {
+    if (this.kids) {
+      const r = this.runner;
+      if (this.kidReady) drawKidButton(ctx, this.game.view, 'THROW', -r.x / r.v - this.cfg.throw.runOn);
+    } else if (this.state === 'run' && !ru.striding) {
       if (this.holdT != null) {
         // Held: the pads turn into rings, as in the original.
         for (const p of [ru.pads.L, ru.pads.R]) {
@@ -900,6 +937,7 @@ export class Javelin {
       const when = Math.abs(off) < 0.05 ? 'at the tip' : `${Math.abs(off).toFixed(2)} s ${off < 0 ? 'before' : 'after'} the tip`;
       detail = `thrown ${(-s.x0).toFixed(1)} m before the line · spark ${when} · ${(s.v * 3.6).toFixed(0)} km/h`;
     }
+    if (this.kids) detail = s && !s.auto ? 'Great throw!' : 'Press THROW to go further!';
     text(ctx, detail, cx, 192, { size: 14, weight: 500, color: 'rgba(255,255,255,0.75)', maxWidth: w - 30 });
     const all = [this.player, ...this.rivals].map((a) => ({ a, b: this.best(a) }));
     all.sort((p, q) => (q.b ?? -1) - (p.b ?? -1));

@@ -363,6 +363,38 @@ export const CONFIG = {
     markHold: 2, // s after landing before the mark banner
   },
 
+  /**
+   * KIDS MODE (the KIDS switch on the Play tab; core/storage.js kidsMode): the
+   * five events so a 5-year-old can play them against the normal computer
+   * rivals. Only the player's side changes. Nothing counts (online/bests.js).
+   * test/kids.test.mjs plays it as a small child would and prints how they place.
+   */
+  kids: {
+    radius: 78, // px: the targets
+    targets: {
+      gap: 0.5, // s after a hit before the next target drops in
+      forgiving: true, // a tap on the wrong side does nothing
+    },
+    // Your speed, as the runner's (CONFIG.runner), but from fewer, much longer gaps: a tap every
+    // second or two is a good pace. race: the 100m; runUp: the field events; hurdles: the numbers.
+    race: { gaps: 4, maxGap: 2.4, baseSpeed: 8, gain: 0.63 },
+    runUp: { gaps: 4, maxGap: 2.4, baseSpeed: 8.8, gain: 0.5 },
+    hurdles: { gaps: 5, maxGap: 2.4, baseSpeed: 7.1, gain: 0.3, runInGain: 0.3 },
+    lane: { dipPromptDistance: 8, maxRaceTime: 60 }, // m before the line the targets stop (the lean is done for you); s to give up after
+    course: { count: 4, first: 22, spacing: 26 }, // the hurdles, further apart (everyone's): four sets of 1 2 3
+    numbers: { radius: 78, hint: 2 }, // px; s without a right tap before the next number pulses
+    button: { radius: 84, y: 0.45 }, // JUMP / VAULT / THROW: px, fraction of screen height (a tap anywhere presses it)
+    // One press does the rest. Too early is kept: you go at `earliest` m before the line. No press: you go at the
+    // line anyway, and land in a heap. stretch: s after the top of the jump that you stretch.
+    longJump: { earliest: 3, stretch: 0.1 },
+    // The plant and letting go are done for you. Pressed `span` s or more before the plant, you let go `early` s
+    // before the best moment (less the nearer you were); never pressed, `none` s before it.
+    poleVault: { span: 1.2, early: 0.13, none: 0.19 },
+    // from: m before the line that THROW appears. It's thrown when you press; never pressed, it goes at the
+    // line, drawn back only `none` of the way (the spark's way to the tip).
+    javelin: { from: 20, none: 0.2, runUp: { baseSpeed: 9.1 } },
+  },
+
   debug: {
     // 1 = draw a marker wherever the game receives each tap during a race, with
     // what it did: green hit, red miss, grey ignored (and why). A press with no

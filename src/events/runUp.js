@@ -19,9 +19,12 @@ import { drawDrop, drawHitRing } from '../render/targetPads.js';
  * `stats` ({ hits, misses }) counts your taps over the whole competition.
  */
 export class RunUp {
-  constructor(stats) {
+  /** `kids`: kids mode (CONFIG.kids): bigger targets, further apart in time, and no wrong side. */
+  constructor(stats, kids = false, kidsRun = {}) {
     this.stats = stats;
-    const r = CONFIG.sprint100.pads.radius;
+    this.kids = kids;
+    this.kidsRun = kidsRun; // the event's own changes to CONFIG.kids.runUp
+    const r = kids ? CONFIG.kids.radius : CONFIG.sprint100.pads.radius;
     this.pads = { L: { home: { x: 0, y: 0 }, r }, R: { home: { x: 0, y: 0 }, r } };
     this.rings = [];
   }
@@ -36,8 +39,10 @@ export class RunUp {
 
   /** A new run-up from `startX` at time t; `rng`: the targets' random numbers (live: the same for everyone). Returns the Runner. */
   begin(startX, t, rng) {
-    this.runner = new Runner(undefined, undefined, startX);
-    this.judge = new StrideTargets(this.runner, CONFIG.sprint100.targets, rng);
+    const K = CONFIG.kids;
+    this.runner = new Runner(this.kids ? { ...CONFIG.runner, ...K.runUp, ...this.kidsRun } : undefined, undefined, startX);
+    if (this.kids) this.runner.mashable = false;
+    this.judge = new StrideTargets(this.runner, this.kids ? { ...CONFIG.sprint100.targets, ...K.targets } : CONFIG.sprint100.targets, rng);
     this.runner.go(t); // the first tap's interval is your reaction to the first target
     this.judge.start(t);
     this.spawnT = -Infinity; // the first target just appears; later ones drop in
@@ -117,6 +122,7 @@ export class RunUp {
 
   /** The hit rings fade (`end`: the end of this frame). */
   update(end) {
+    if (this.striding && !this.gliding && this.judge.drop(end)) this.spawnT = end;
     this.rings = this.rings.filter((ring) => end - ring.t0 < CONFIG.sprint100.pads.hitRing.duration);
   }
 

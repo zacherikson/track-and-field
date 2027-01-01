@@ -5,7 +5,7 @@ import { pinebrook, westfield, wasatch, olympic, lostStadium, track, bands, word
 import { VENUES } from '../../render/venues.js';
 import { drawFigure, runPose } from '../../athletes/stickFigure.js';
 import { EVENTS, SPECIAL_EVENTS, SURVIVAL_BOARD, formatMark } from '../../events/registry.js';
-import { canTune, getBest, getGhostOn, setGhostOn, getPlayerName, setCampaign, getBeaten, takeFreshBeaten, getSpecialLevel, setSpecialLevel, LEVELS, LEVEL_NAMES } from '../../core/storage.js';
+import { canTune, getBest, getGhostOn, setGhostOn, getPlayerName, setCampaign, getBeaten, takeFreshBeaten, getSpecialLevel, setSpecialLevel, getKidsOn, setKidsOn, LEVELS, LEVEL_NAMES } from '../../core/storage.js';
 import { myAthlete, heightOf } from '../../athletes/roster.js';
 import { TOURNAMENT_KIND } from '../../tournament/tournament.js';
 import { SURVIVAL_KIND } from '../../online/liveRules.js';
@@ -103,6 +103,20 @@ export class PlayPanel {
       ),
     );
     this.styleRivals();
+    // KIDS: the five events made easy (CONFIG.kids), vs Computer, and nothing counts. Left of the wordmark, on the buttons screen.
+    this.kidsButton = new Button({
+      label: '',
+      w: 150,
+      h: 50,
+      size: 20,
+      onTap: () => {
+        setKidsOn(!getKidsOn());
+        this.styleKids();
+        this.styleSections();
+        this.relayout();
+      },
+    });
+    this.styleKids();
     this.warnT = 0; // a locked card tapped: why, over the track
     this.backBtn = new Button({ label: 'Back', icon: 'back', look: 'chip', w: 112, h: 46, onTap: () => this.back() });
     // vs Computer: a page of cards per section, the five events then the tournament.
@@ -269,6 +283,7 @@ export class PlayPanel {
    * a section with `after` waits for all of that one, and a campaign's tournament for its five events.
    */
   lockOf(sec, id) {
+    if (getKidsOn()) return null; // everything's open
     if (sec.after && !startedFrom(sec.level)) {
       const prev = this.sections.find((s) => s.level === sec.after);
       const beaten = getBeaten(prev.level);
@@ -350,11 +365,23 @@ export class PlayPanel {
     }
   }
 
+  styleKids() {
+    const on = getKidsOn();
+    this.kidsButton.label = on ? 'Kids: on' : 'Kids: off';
+    this.kidsButton.color = on ? PAL.gold : PAL.cream;
+    this.kidsButton.lip = on ? PAL.goldShade : PAL.creamShade;
+  }
+
+  /** vs Computer's cards (kids mode: the five events' only). */
+  get grid() {
+    return getKidsOn() ? this.gridButtons.filter((b) => this.sections.some((sec) => sec.key === b.key)) : this.gridButtons;
+  }
+
   /** The campaign cards: BEATEN! stamps, the locked tournaments; `fresh` ({ level, id }) is stamped in. */
   styleSections(fresh = null) {
     for (const sec of this.sections) {
       if (!sec.level) continue;
-      const beaten = getBeaten(sec.level);
+      const beaten = getKidsOn() ? {} : getBeaten(sec.level); // (kids mode: not the grown-up's stamps)
       sec.done = sec.tiles.filter((t) => beaten[t.id]).length;
       sec.locked = !!(sec.after && this.lockOf(sec, sec.tiles[0].id));
       for (const t of sec.tiles) {
@@ -365,14 +392,14 @@ export class PlayPanel {
     }
     const campaigns = this.sections.filter((sec) => sec.level);
     const done = campaigns.reduce((n, sec) => n + sec.done, 0);
-    this.offlineBig.sub = `Campaigns ${done}/${campaigns.length * 6} · Training · Special · Survival`;
+    this.offlineBig.sub = getKidsOn() ? 'Just for fun: nothing counts' : `Campaigns ${done}/${campaigns.length * 6} · Training · Special · Survival`;
     const best = getBest(SURVIVAL_BOARD.id);
     this.gridButtons.find((b) => b.key === 'survival').sub = best ? `Best ${best} pts` : 'Beat one rival, round after round';
     for (const b of this.gridButtons) {
       const sec = this.sections.find((x) => x.key === b.key);
       if (!sec) continue;
       const complete = sec.level && sec.done === sec.tiles.length;
-      b.sub = !sec.level ? 'Just you (and your ghost)' : sec.locked ? `Beat ${LEVEL_NAMES[sec.after]} first` : complete ? 'Complete' : `${sec.done} / ${sec.tiles.length} beaten`;
+      b.sub = getKidsOn() ? (sec.level ? 'Race the rivals' : 'Just you') : !sec.level ? 'Just you (and your ghost)' : sec.locked ? `Beat ${LEVEL_NAMES[sec.after]} first` : complete ? 'Complete' : `${sec.done} / ${sec.tiles.length} beaten`;
       b.locked = sec.locked;
     }
   }
@@ -404,20 +431,22 @@ export class PlayPanel {
     for (const b of [this.tuneButton, this.onlineButton, this.helpButton, this.backBtn, this.fsButton, this.profileButton, this.musicButton, this.soundButton]) if (b) b.y = top;
 
     // The two big buttons, side by side.
-    const bigs = [this.offlineBig, this.liveBig];
+    const bigs = getKidsOn() ? [this.offlineBig] : [this.offlineBig, this.liveBig];
     const bigGap = 22;
     const bw = Math.min(372, (view.w - margin * 2 - bigGap) / 2);
-    bigs.forEach((b, i) => Object.assign(b, { w: bw, h: 116, x: view.w / 2 - (bw * 2 + bigGap) / 2 + i * (bw + bigGap), y: 150 }));
+    bigs.forEach((b, i) => Object.assign(b, { w: bw, h: 116, x: view.w / 2 - (bw * bigs.length + bigGap * (bigs.length - 1)) / 2 + i * (bw + bigGap), y: 150 }));
+
+    Object.assign(this.kidsButton, { x: 14 + view.safe.l, y: top + 58 });
 
     // vs Computer: its four venue cards, two by two.
     // Three across where they fit (the three venues, then Special Events and Survival centred under them), else two.
     const cols = view.w - margin * 2 >= 3 * 300 + 2 * GRID_GAP ? 3 : 2;
-    const rows = Math.ceil(this.gridButtons.length / cols);
+    const rows = Math.ceil(this.grid.length / cols);
     const gh = cols === 3 ? GRID_H : Math.min(GRID_H, (LIST_TRACK + 40 - GRID_Y - (rows - 1) * GRID_GAP) / rows);
     const gw = Math.min(380, (view.w - margin * 2 - GRID_GAP * (cols - 1)) / cols);
-    this.gridButtons.forEach((b, i) => {
+    this.grid.forEach((b, i) => {
       const row = Math.floor(i / cols);
-      const inRow = Math.min(cols, this.gridButtons.length - row * cols);
+      const inRow = Math.min(cols, this.grid.length - row * cols);
       const x0 = view.w / 2 - (inRow * gw + (inRow - 1) * GRID_GAP) / 2;
       Object.assign(b, { w: gw, h: gh, x: x0 + (i % cols) * (gw + GRID_GAP), y: GRID_Y + row * (gh + GRID_GAP) });
     });
@@ -467,11 +496,13 @@ export class PlayPanel {
 
   get allButtons() {
     const sec = this.section;
-    if (sec) return [this.backBtn, ...sec.tiles, ...(sec.level ? [] : [this.ghostButton])];
-    if (this.list === 'offline') return [this.backBtn, ...this.gridButtons];
+    if (sec) return [this.backBtn, ...sec.tiles, ...(sec.level || getKidsOn() ? [] : [this.ghostButton])];
+    if (this.list === 'offline') return [this.backBtn, ...this.grid];
     if (this.list === 'live') return [this.backBtn, ...this.liveButtons];
     if (this.list === 'special') return [this.backBtn, ...this.specialButtons, ...this.rivalButtons];
-    return [this.fsButton, this.tuneButton, this.onlineButton, this.helpButton, this.musicButton, this.soundButton, this.profileButton, this.offlineBig, this.liveBig].filter(Boolean);
+    // (Kids mode: nothing that leaves the game or your account.)
+    if (getKidsOn()) return [this.fsButton, this.musicButton, this.soundButton, this.kidsButton, this.offlineBig].filter(Boolean);
+    return [this.fsButton, this.tuneButton, this.onlineButton, this.helpButton, this.musicButton, this.soundButton, this.profileButton, this.kidsButton, this.offlineBig, this.liveBig].filter(Boolean);
   }
 
   /** `events`: this tab's taps and keys (the home screen has sorted out swipes). */
@@ -506,7 +537,7 @@ export class PlayPanel {
   render(ctx, view) {
     // Each page stands in its venue, the track along the bottom (it stays put as the buttons fade in).
     this.drawBackdrop(ctx, view);
-    this.sideshow.draw(ctx, this.sideshowSlots(view), { w: view.w, h: this.bottom, key: this.list });
+    if (!getKidsOn()) this.sideshow.draw(ctx, this.sideshowSlots(view), { w: view.w, h: this.bottom, key: this.list });
     // A list (or the buttons) comes in from a little below, fading up.
     const e = 1 - (1 - this.fade) ** 3;
     ctx.save();
@@ -519,7 +550,7 @@ export class PlayPanel {
 
   renderButtons(ctx, view) {
     wordmark(ctx, view.w / 2, 94, 58);
-    for (const b of [this.fsButton, this.tuneButton, this.onlineButton, this.helpButton, this.musicButton, this.soundButton, this.profileButton, this.offlineBig, this.liveBig]) b?.draw(ctx);
+    for (const b of this.allButtons) b.draw(ctx);
     if (!musicOn()) crossOut(ctx, this.musicButton);
     if (!soundOn()) crossOut(ctx, this.soundButton);
 
@@ -568,7 +599,7 @@ export class PlayPanel {
       this.liveButtons.forEach((b) => b.draw(ctx));
     } else {
       titlePlate(ctx, view, 'VS COMPUTER');
-      this.gridButtons.forEach((b) => b.draw(ctx));
+      this.grid.forEach((b) => b.draw(ctx));
     }
     this.drawRunner(ctx, view);
     this.drawWarning(ctx, view);
@@ -639,10 +670,10 @@ export class PlayPanel {
   /** A vs Computer section's page: its name, venue and progress, its cards, and (Training) GHOST. */
   renderSection(ctx, view, sec) {
     const complete = sec.level && sec.done === sec.tiles.length;
-    const status = !sec.level ? 'Just you: no rivals, nothing ticked off' : complete ? 'Complete' : `${sec.done} / ${sec.tiles.length} beaten`;
+    const status = getKidsOn() ? 'Kids mode' : !sec.level ? 'Just you: no rivals, nothing ticked off' : complete ? 'Complete' : `${sec.done} / ${sec.tiles.length} beaten`;
     titlePlate(ctx, view, sec.title, `${VENUES[sec.key].name} · ${status}`);
     sec.tiles.forEach((t) => t.draw(ctx));
-    if (sec.level) return;
+    if (sec.level || getKidsOn()) return;
     const g = this.ghostButton;
     ctx.fillStyle = PAL.ink;
     chamfer(ctx, g.x - 120, g.y - 6, 196, 58, 6);

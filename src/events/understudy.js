@@ -25,6 +25,7 @@ export class Understudy {
     const sc = new scene.constructor(scene.ev);
     sc.game = { time: 0, view: scene.game.view, input: { consume: () => [], clear: nothing } };
     sc.replays = false;
+    sc.kids = false; // a rival: they compete as ever
     sc.buzz = nothing;
     sc.setState = function (s) {
       this.state = s;

@@ -40,7 +40,7 @@ export class ButtonSet {
     this.rng = rng;
     this.slots = null; // e.g. [3, 1, 2]: the number shown in the left, centre and right slot
     this.state = ['live', 'live', 'live']; // per slot: 'live' | 'hit' | 'lost'
-    this.lostT = [0, 0, 0]; // when each slot was lost (its ✕ shows briefly)
+    this.lostT = [-Infinity, -Infinity, -Infinity]; // when each slot was lost (its ✕ shows briefly)
     this.shownT = -Infinity;
     this.hitT = -Infinity; // the last right tap, or the set appearing
     this.hits = 0;
@@ -70,6 +70,7 @@ export class ButtonSet {
   start(t) {
     this.slots = shuffled(this.rng);
     this.state = ['live', 'live', 'live'];
+    this.lostT = [-Infinity, -Infinity, -Infinity];
     this.shownT = this.hitT = t;
     this.sets++;
   }
@@ -81,11 +82,20 @@ export class ButtonSet {
 
   /** Slot 0/1/2 pressed at t. Returns 'hit', 'miss', 'cleared slot', 'no target' or 'not running'. */
   press(slot, t) {
+    if (this.cfg.forgiving && (this.done || this.runner.mashing || this.state[slot] !== 'live')) {
+      this.runner.slip(t); // kids mode: nothing to tap there, but it can be mashing
+      return this.runner.mashing ? 'mash' : 'no target';
+    }
     if (this.done) return 'no target';
     if (this.state[slot] !== 'live') return 'cleared slot';
     if (this.slots[slot] !== this.next) {
-      if (this.cfg.forgiving) return 'ignored'; // kids mode: look again
       this.misses++;
+      if (this.cfg.forgiving) {
+        // Kids mode: a ✕ for a moment and slower, but the number stays and there's no trip.
+        this.lostT[slot] = t;
+        this.runner.slip(t, this.cfg.slipGap);
+        return 'miss';
+      }
       this.state[slot] = 'lost';
       this.lostT[slot] = t;
       this.runner.wrong(t);

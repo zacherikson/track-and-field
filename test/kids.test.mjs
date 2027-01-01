@@ -98,9 +98,17 @@ for (const ev of EVENTS) {
     console.log(`# ${ev.id}: median ${marks[marks.length >> 1].toFixed(2)}, places ${all.map((o) => o.place).sort().join('')}, won ${Math.round((100 * all.filter((o) => o.place === 1).length) / RUNS)}%`);
   });
 
-  test(`${ev.id}: mashing everything is fine too`, () => {
+  test(`${ev.id}: mashing everything still gets a mark, but a worse one than taking your time`, () => {
     on();
-    for (const m of outcome(play(ev, { mash: true })).marks) assert.ok(m > 0, `${ev.id}: ${m}`);
+    const avg = (opts) => {
+      const marks = Array.from({ length: 4 }, () => outcome(play(ev, opts)).marks).flat();
+      for (const m of marks) assert.ok(m > 0, `${ev.id}: ${m}`);
+      return marks.reduce((a, b) => a + b, 0) / marks.length;
+    };
+    const mash = avg({ mash: true });
+    const careful = avg({ wrong: 0.05 });
+    console.log(`# ${ev.id}: mashing ${mash.toFixed(2)}, careful ${careful.toFixed(2)}`);
+    assert.ok(ev.lowerIsBetter ? mash > careful * 1.08 : mash < careful * 0.85, `mashing ${mash}, careful ${careful}`);
   });
 }
 
@@ -141,10 +149,28 @@ test('targets come one at a time, with a pause between', () => {
   rig.at(t, down(3, sc.target === 'L' ? LX : RX));
   rig.runTo(t + 0.1);
   assert.equal(sc.target, null);
-  rig.at(rig.time, down(4, LX)).at(rig.time + 0.1, down(5, RX)); // too eager: nothing there to miss
+  rig.at(rig.time, down(4, LX)); // too eager: nothing there to miss
   const back = rig.runUntil(() => sc.target != null, 2);
   assert.equal(sc.judge.misses, 1);
   assert.ok(Math.abs(back - t - CONFIG.kids.targets.gap) < 0.03, `${back - t}`);
+});
+
+test('mashing: the buttons go until you pause, then come back', () => {
+  on();
+  const sc = EVENTS.find((e) => e.id === 'sprint100').create();
+  const rig = makeRig(sc);
+  sc.enter();
+  rig.at(rig.time + 0.02, down(1, LX)).at(rig.time + 0.1, up(1, LX));
+  rig.runUntil(() => sc.state === 'race');
+  const t = rig.time;
+  for (let i = 0; i < 12; i++) rig.at(t + i * 0.15, down(20 + i, i % 2 ? LX : RX));
+  rig.runTo(t + 1.7);
+  assert.equal(sc.judge.held, true);
+  assert.equal(sc.target, null);
+  assert.ok(Math.abs(sc.player.runner.v - CONFIG.kids.race.baseSpeed) < 1e-6);
+  sc.render(ctx, rig.game.view);
+  const back = rig.runUntil(() => sc.target != null, 3);
+  assert.ok(back - t < 1.65 + 1.2, `${back - t}`);
 });
 
 test('hurdles: four sets of 1 2 3, and never a trip, even with no taps after the first', () => {
@@ -230,8 +256,8 @@ function liveRoom(ev) {
     if (key !== p.key) Object.assign(p, { key, at: p.rig.time + delay });
     if (p.rig.time < p.at) return;
     p.at = p.rig.time + 1;
-    // The kid taps the wrong side now and then, twice quickly: it has to replay the same on the other phone.
-    if (p === n && judge?.target && Math.random() < 0.3) for (const d of [0, 0.07]) p.rig.at(p.rig.time + d, down(++id, judge.target === 'L' ? RX : LX));
+    // The kid taps the wrong side now and then, and mashes: it has to replay the same on the other phone.
+    if (p === n && judge?.target && Math.random() < 0.3) for (const d of [0, 0.07, 0.2, 0.3, 0.5]) p.rig.at(p.rig.time + d, down(++id, judge.target === 'L' ? RX : LX));
     else if (sc.set?.slots) tap(p, sc.slotPos[sc.set.slots.indexOf(sc.set.next)]?.x ?? W / 2);
     else if (judge?.target) tap(p, judge.target === 'L' ? LX : RX);
     else tap(p, W / 2);

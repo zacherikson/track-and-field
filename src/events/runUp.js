@@ -40,8 +40,7 @@ export class RunUp {
   /** A new run-up from `startX` at time t; `rng`: the targets' random numbers (live: the same for everyone). Returns the Runner. */
   begin(startX, t, rng) {
     const K = CONFIG.kids;
-    this.runner = new Runner(this.kids ? { ...CONFIG.runner, ...K.runUp, ...this.kidsRun } : undefined, undefined, startX);
-    if (this.kids) this.runner.mashable = false;
+    this.runner = new Runner(this.kids ? { ...CONFIG.runner, ...K.mash, ...K.runUp, ...this.kidsRun } : undefined, undefined, startX);
     this.judge = new StrideTargets(this.runner, this.kids ? { ...CONFIG.sprint100.targets, ...K.targets } : CONFIG.sprint100.targets, rng);
     this.runner.go(t); // the first tap's interval is your reaction to the first target
     this.judge.start(t);
@@ -137,6 +136,7 @@ export class RunUp {
   /** The target to hit (and an X on a miss), while `running` and still on the targets. */
   drawTargets(ctx, now, running) {
     const cfg = CONFIG.sprint100.pads;
+    if (running && this.striding && !this.gliding && this.judge.held) for (const p of [this.pads.L, this.pads.R]) drawX(ctx, p.home.x, p.home.y); // kids mode: mashing, so stop a moment
     if (!running || !this.striding || !this.judge.target) return;
     drawDrop(ctx, this.pads[this.judge.target], now - this.spawnT, cfg);
     if (now - this.missT < cfg.missX) drawX(ctx, this.pads[this.missSide].home.x, this.pads[this.missSide].home.y);

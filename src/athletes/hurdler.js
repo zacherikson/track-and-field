@@ -39,6 +39,15 @@ export class Hurdler extends Runner {
     this.moving = true;
   }
 
+  /** Kids mode, any press but a right one: it can count as mashing, and `gap` s goes back into your gaps at once (a wrong number). */
+  slip(t, gap = 0) {
+    if (!this.started || this.finished || this.mode !== 'run') return;
+    if (!this.cruising) this.countTo(t);
+    this.pressed(t);
+    this.moving = true;
+    if (gap) this.lengthen(gap);
+  }
+
   /** The set's done: hold this speed to the next takeoff. */
   cruise() {
     this.cruising = true;

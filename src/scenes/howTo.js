@@ -129,14 +129,14 @@ const kidSteps = (glyph, label, text, keep) => ({
 const HOW_TO_KIDS = {
   sprint100: {
     strip: [{ icon: 'tap', label: 'Run' }],
-    steps: [TAP_KID, { symbol: 'star', text: 'Tap the side with the green button. The wrong side slows you down a little.' }],
+    steps: [TAP_KID, { symbol: 'star', text: 'Tap the side with the green button. The wrong side slows you down, and so does mashing.' }],
     keys: '← → run',
   },
   hurdles110: {
     strip: [{ icon: 'nums', label: 'Tap 1 2 3' }],
     steps: [
       { icon: 'nums', text: 'Count to three: tap 1, then 2, then 3. Four times!' },
-      { symbol: 'star', text: 'You jump the hurdles by yourself, and you never trip.' },
+      { symbol: 'star', text: 'You jump by yourself, and never trip. A wrong number slows you down, and so does mashing.' },
     ],
     keys: '1 2 3 (or ← ↓ →)',
   },

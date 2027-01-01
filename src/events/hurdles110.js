@@ -57,7 +57,7 @@ export class Hurdles110 extends LaneRace {
   enter() {
     if (this.kids) {
       const K = CONFIG.kids;
-      this.cfg = { ...this.cfg, ...K.lane, forgiving: true, hurdles: { ...this.cfg.hurdles, ...K.course }, buttons: { ...this.cfg.buttons, radius: K.numbers.radius } };
+      this.cfg = { ...this.cfg, ...K.lane, forgiving: true, slipGap: K.numbers.missGap, hurdles: { ...this.cfg.hurdles, ...K.course }, buttons: { ...this.cfg.buttons, radius: K.numbers.radius } };
     }
     this.runnerParams = { ...CONFIG.runner, ...this.cfg.runner };
     this.positions = hurdlePositions(this.cfg.hurdles);
@@ -72,8 +72,7 @@ export class Hurdles110 extends LaneRace {
 
   makeRunner(startX, isPlayer) {
     if (this.kids && isPlayer) {
-      const r = new Hurdler({ ...this.runnerParams, ...CONFIG.kids.hurdles }, undefined, startX);
-      r.mashable = false;
+      const r = new Hurdler({ ...this.runnerParams, ...CONFIG.kids.mash, ...CONFIG.kids.hurdles }, undefined, startX);
       return r;
     }
     return new Hurdler(this.runnerParams, undefined, startX);
@@ -275,6 +274,8 @@ export class Hurdles110 extends LaneRace {
           return;
         }
         if (set.state[i] !== 'live') return;
+        // Kids mode: a ✕ where a wrong number was tapped (it comes back), and on them all while you mash.
+        if (this.kids && (this.player.runner.mashing || now - set.lostT[i] < this.cfg.pads.missX)) return drawX(ctx, x, y);
         ctx.save();
         ctx.globalAlpha = fade;
         // Kids mode: stuck for a moment, and the number to tap next pulses.

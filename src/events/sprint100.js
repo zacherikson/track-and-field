@@ -65,8 +65,7 @@ export class Sprint100 extends LaneRace {
 
   makeRunner(startX, isPlayer) {
     if (!this.kids || !isPlayer) return super.makeRunner(startX);
-    const r = new Runner({ ...CONFIG.runner, ...CONFIG.kids.race }, undefined, startX);
-    r.mashable = false;
+    const r = new Runner({ ...CONFIG.runner, ...CONFIG.kids.mash, ...CONFIG.kids.race }, undefined, startX);
     return r;
   }
 
@@ -145,6 +144,8 @@ export class Sprint100 extends LaneRace {
     if (mode === 'run' && this.target) {
       drawDrop(ctx, this.pads[this.target], now - this.spawnT, CONFIG.sprint100.pads);
       if (now - this.missT < CONFIG.sprint100.pads.missX) drawX(ctx, this.pads[this.missSide].home.x, this.pads[this.missSide].home.y);
+    } else if (mode === 'run' && this.judge.held) {
+      for (const p of [this.pads.L, this.pads.R]) drawX(ctx, p.home.x, p.home.y); // kids mode: mashing, so stop a moment
     } else if (mode === 'carry' && !this.kids && blinkLit(now - this.carryT, CONFIG.dip.blink)) {
       // The lean pads blink, as in the original (looks only: a press counts lit or not).
       drawPad(ctx, ORANGE, this.pads.L.home.x, this.pads.L.home.y, this.pads.L.r);

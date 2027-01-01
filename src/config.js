@@ -373,17 +373,20 @@ export const CONFIG = {
     radius: 78, // px: the targets
     targets: {
       gap: 0.5, // s after a hit before the next target drops in
-      missGap: 1.2, // s a tap on the wrong side puts back into your gaps: a red ✕, and about 0.7 m/s slower for your next four taps. (Taps between targets do nothing.)
+      missGap: 3, // s a tap on the wrong side puts back into your gaps: a red ✕, and most of your speed until about four good taps later
     },
     // Your speed, as the runner's (CONFIG.runner), but from fewer, much longer gaps: a tap every
     // second or two is a good pace. race: the 100m; runUp: the field events; hurdles: the numbers.
-    // mashLimit: out of reach, so mashing costs only its wrong taps (here and where your run is replayed, live).
-    race: { gaps: 4, maxGap: 2.4, baseSpeed: 8, gain: 0.63, mashLimit: 1000 },
+    // (Each also has `mash`.)
+    race: { gaps: 4, maxGap: 2.4, baseSpeed: 7.8, gain: 0.72 },
     runUp: { gaps: 4, maxGap: 2.4, baseSpeed: 8.8, gain: 0.5 },
-    hurdles: { gaps: 5, maxGap: 2.4, baseSpeed: 7.1, gain: 0.3, runInGain: 0.3 },
+    hurdles: { gaps: 5, maxGap: 2.4, baseSpeed: 7.1, gain: 0.3, runInGain: 0.3, mashLimit: 4 },
+    // Mashing, as the runner's, but for small thumbs: a few taps closer together than mashGap, anywhere (a button
+    // there or not), and the buttons turn to red ✕s and you're at baseSpeed until you pause. Never any credit for slow taps (mashFloor).
+    mash: { mashGap: 0.35, mashLimit: 3, mashMax: 5, mashPause: 0.35, mashFloor: 0 },
     lane: { dipPromptDistance: 8, maxRaceTime: 60 }, // m before the line the targets stop (the lean is done for you); s to give up after
     course: { count: 4, first: 22, spacing: 26 }, // the hurdles, further apart (everyone's): four sets of 1 2 3
-    numbers: { radius: 78, hint: 2 }, // px; s without a right tap before the next number pulses
+    numbers: { radius: 78, hint: 2, missGap: 2.5 }, // px; s without a right tap before the next number pulses; s a wrong number puts back into your gaps
     button: { radius: 84, y: 0.45 }, // JUMP / VAULT / THROW: px, fraction of screen height (a tap anywhere presses it)
     // One press does the rest. Too early is kept: you go at `earliest` m before the line. No press: you go at the
     // line anyway, and land in a heap. stretch: s after the top of the jump that you stretch.

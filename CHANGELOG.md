@@ -6,6 +6,13 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.36.0 — Kids mode: no more mashing
+Mashing both sides used to win every kids' 100m.
+- **Mash** in kids mode (a few taps closer together than 0.35 s, button or no button) and the green
+  buttons turn to red ✕s and you drop to your slowest speed, until you pause. Live, the others see it too.
+- **The wrong side** costs real speed now, for about four good taps (it used to wear off at the next one).
+- **Hurdles** the same: a wrong number shows a ✕ and slows you (still no trips), and mashing stops the numbers.
+
 ## 1.35.0 — Kids mode: misclicks
 - **Running** (the 100m and the run-ups): a tap on the wrong side now gets a red ✕ and slows you
   down a little, about half what it costs in the normal game. Taps between targets still do nothing.

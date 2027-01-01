@@ -1,4 +1,4 @@
-import { getPlayerName } from '../core/storage.js';
+import { getPlayerName, kidsMode } from '../core/storage.js';
 import { applyPatch } from '../meet/protocol.js';
 import { Conn, meetServer } from './net.js';
 import { MAX_PLAYERS, CLOSE_BEFORE } from './liveRules.js';
@@ -23,7 +23,7 @@ export { MAX_PLAYERS, CLOSE_BEFORE };
  * once every player has tapped I'm ready. CLOSE_BEFORE the start the room
  * closes: the next player to arrive starts a new one.
  *
- * In the room each player has a DOC, { v, name, athlete, left, s, t0, run, n,
+ * In the room each player has a DOC, { v, name, athlete, kids, left, s, t0, run, n,
  * done, f, res, ready, b, h }, which they patch and the server passes on (as in
  * a meet). Play is split into STAGES: a race, or one round of a field event; a
  * tournament has one stage per race and per round. `s` is the stage you're on
@@ -157,7 +157,9 @@ export class LiveSession {
     this.payout = null; // what the server paid you for this room, once it's settled
     this.payoutListeners = new Set();
     const me = info.players.find((p) => p.uid === info.uid);
-    this.send({ v: 2, name: info.name ?? '', athlete: me?.athlete ?? '' }, true);
+    // `kids`: playing in kids mode. The others' phones draw your hurdles where yours are, and the server
+    // leaves you out of the prizes (roomCore.js). It's never shown to anyone.
+    this.send({ v: 2, name: info.name ?? '', athlete: me?.athlete ?? '', ...(kidsMode() ? { kids: true } : {}) }, true);
   }
 
   /** Connects to the room's play on the server; it says `left` for you if your phone drops off. */

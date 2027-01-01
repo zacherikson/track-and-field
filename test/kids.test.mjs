@@ -176,3 +176,97 @@ test('the home screen stays on Play', () => {
   setKidsOn(false);
   assert.equal(new HomeScene('shop').tab, 0);
 });
+
+// ---------------------------------------------------------------- live
+
+const { setClock, LiveSession } = await import('../src/online/live.js');
+const { applyPatch } = await import('../src/meet/protocol.js');
+
+/** Two phones in one live room, on one clock: the niece's in kids mode, the grown-up's not. */
+function liveRoom(ev) {
+  setCampaign(null);
+  let ms = 1e12;
+  setClock(() => ms);
+  const players = [{ uid: 'niece', name: 'Niece', athlete: 'juno' }, { uid: 'adult', name: 'Adult', athlete: 'juno' }];
+  const info = { kind: ev.id, room: 'r1', players, startAt: ms + 6000, setLen: 1.5, squad: null };
+  const phones = players.map(({ uid, name }) => {
+    setKidsOn(uid === 'niece');
+    const s = new LiveSession({ ...info, uid, name }, ev.id);
+    const sc = ev.create(s);
+    sc.live = s;
+    return { uid, s, sc };
+  });
+  const [n, a] = phones;
+  // The server: passes each one's updates on to the other.
+  for (const [me, other] of [[n, a], [a, n]]) {
+    const pass = (p) => other.s.update(me.uid, (d) => applyPatch(d, JSON.parse(JSON.stringify(p))));
+    me.s.batches.forEach(pass);
+    me.s.send = pass;
+  }
+  for (const p of phones) {
+    setKidsOn(p === n);
+    p.sc.replays = false;
+    p.rig = makeRig(p.sc);
+    p.sc.enter();
+    p.results = null;
+    p.sc.finish = () => (p.results = true);
+  }
+  let id = 1;
+  const tap = (p, x) => p.rig.at(p.rig.time, down(++id, x)).at(p.rig.time + 0.06, up(id, x));
+  const thumbs = (p, delay) => {
+    const { sc } = p;
+    const judge = sc.judge ?? sc.runUp?.judge;
+    const key = sc.set?.slots ? `${sc.set.sets}:${sc.set.next}` : judge?.target ? judge.targetT : sc.runUp && !sc.runUp.striding ? `z${sc.runUp.zoneT}` : null;
+    if (key == null || !['race', 'run', 'ready'].includes(sc.state)) return;
+    if (key !== p.key) Object.assign(p, { key, at: p.rig.time + delay });
+    if (p.rig.time < p.at) return;
+    p.at = p.rig.time + 1;
+    if (sc.set?.slots) tap(p, sc.slotPos[sc.set.slots.indexOf(sc.set.next)]?.x ?? W / 2);
+    else if (judge?.target) tap(p, judge.target === 'L' ? LX : RX);
+    else tap(p, W / 2);
+  };
+  const run = (until, max = 200) => {
+    for (let t = 0; t < max && !until(); t += 1 / 120) {
+      thumbs(n, 0.8);
+      thumbs(a, 0.2);
+      for (const p of phones) {
+        setKidsOn(p === n);
+        if (!p.results) p.rig.step();
+        if (Math.round(t * 120) % 60 === 0 && !p.results) p.sc.render(ctx, p.rig.game.view);
+      }
+      ms += 1000 / 120;
+    }
+    assert.ok(until(), `${ev.id}: ${phones.map((p) => p.sc.state)}`);
+  };
+  return { n, a, run, done: () => setClock(null) };
+}
+
+for (const ev of EVENTS) {
+  test(`live ${ev.id}: a kid against a grown-up, both phones agreeing`, () => {
+    const r = liveRoom(ev);
+    assert.equal(r.n.sc.kids, true);
+    assert.equal(r.a.sc.kids, false);
+    assert.equal(r.a.s.docs.get('niece').kids, true);
+    assert.equal(r.n.s.docs.get('adult').kids, undefined);
+    try {
+      r.run(() => r.n.results && r.a.results);
+    } finally {
+      r.done();
+    }
+    if (r.n.sc.athletes) {
+      const there = r.a.sc.athletes.find((x) => x.uid === 'niece');
+      assert.ok(r.n.sc.player.mark > 0);
+      assert.ok(Math.abs(there.mark - r.n.sc.player.mark) < 1e-6, `${there.mark} ${r.n.sc.player.mark}`);
+      if (ev.id === 'hurdles110') {
+        const here = r.n.sc.athletes.find((x) => x.uid === 'adult');
+        assert.deepEqual([r.n.sc.player.hurdles, there.hurdles, r.a.sc.player.hurdles, here.hurdles].map((h) => h.positions.length), [4, 4, 7, 7]);
+        assert.deepEqual([there.hurdles.next, here.hurdles.next], [4, 7], 'they go over every one of their own');
+      }
+    } else {
+      const mine = r.n.sc.player.jumps.map((j) => j.mark);
+      assert.equal(mine.length, 3);
+      assert.ok(mine.every((m) => m > 0), `${mine}`);
+      assert.deepEqual(r.a.sc.rivals[0].jumps.map((j) => j.mark), mine);
+    }
+  });
+}

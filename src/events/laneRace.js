@@ -155,7 +155,7 @@ export class LaneRace {
    */
   liveAthlete(lane, p) {
     const who = theirAthlete(p, this.ev.id);
-    const live = this.recordGhost ? new LiveRun(this.cfg.startX) : new LiveTrace(this.ev.id, this.traceProps, this.stage);
+    const live = this.recordGhost ? new LiveRun(this.cfg.startX) : new LiveTrace(this.ev.id, this.traceProps, this.stage, this.liveFrames);
     const runner = live.runner ?? new TraceBody(this.cfg.startX);
     return { lane, isPlayer: false, name: p.name, uid: p.uid, colors: who.colors, runner, ai: null, live, tag: p.color, mark: null, status: 'ok', idlePhase: rand(0, Math.PI * 2) };
   }

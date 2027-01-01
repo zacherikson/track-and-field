@@ -103,7 +103,7 @@ export class PlayPanel {
       ),
     );
     this.styleRivals();
-    // KIDS: the five events made easy (CONFIG.kids), vs Computer, and nothing counts. Left of the wordmark, on the buttons screen.
+    // KIDS: the five events made easy (CONFIG.kids), vs Computer or Live, and nothing counts. Left of the wordmark, on the buttons screen.
     this.kidsButton = new Button({
       label: '',
       w: 150,
@@ -431,7 +431,7 @@ export class PlayPanel {
     for (const b of [this.tuneButton, this.onlineButton, this.helpButton, this.backBtn, this.fsButton, this.profileButton, this.musicButton, this.soundButton]) if (b) b.y = top;
 
     // The two big buttons, side by side.
-    const bigs = getKidsOn() ? [this.offlineBig] : [this.offlineBig, this.liveBig];
+    const bigs = [this.offlineBig, this.liveBig];
     const bigGap = 22;
     const bw = Math.min(372, (view.w - margin * 2 - bigGap) / 2);
     bigs.forEach((b, i) => Object.assign(b, { w: bw, h: 116, x: view.w / 2 - (bw * bigs.length + bigGap * (bigs.length - 1)) / 2 + i * (bw + bigGap), y: 150 }));
@@ -501,7 +501,7 @@ export class PlayPanel {
     if (this.list === 'live') return [this.backBtn, ...this.liveButtons];
     if (this.list === 'special') return [this.backBtn, ...this.specialButtons, ...this.rivalButtons];
     // (Kids mode: nothing that leaves the game or your account.)
-    if (getKidsOn()) return [this.fsButton, this.musicButton, this.soundButton, this.kidsButton, this.offlineBig].filter(Boolean);
+    if (getKidsOn()) return [this.fsButton, this.musicButton, this.soundButton, this.kidsButton, this.offlineBig, this.liveBig].filter(Boolean);
     return [this.fsButton, this.tuneButton, this.onlineButton, this.helpButton, this.musicButton, this.soundButton, this.profileButton, this.kidsButton, this.offlineBig, this.liveBig].filter(Boolean);
   }
 

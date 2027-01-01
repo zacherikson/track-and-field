@@ -110,3 +110,20 @@ test('a tournament: each race no sooner after your last result than it takes to 
   assert.deepEqual(r.settled[0].overall.map((o) => o.uid), ['b', 'a'], 'a scores nothing for the hurdles');
   assert.ok(r.settled[0].overall[0].total > r.settled[0].overall[1].total);
 });
+
+test('a player in kids mode wins nothing, and changes nobody’s place or prize', () => {
+  const r = room();
+  r.core.message(r.peers.c, { t: 'patch', p: { v: 2, name: 'c', kids: true } });
+  r.result('c', 8.5);
+  r.result('a', 10.4);
+  assert.equal(r.settled.length, 0, 'b is still racing');
+  r.result('b', 10.1);
+  assert.deepEqual(r.settled[0].overall.map((o) => [o.uid, o.place]), [['b', 1], ['a', 2]]);
+  assert.ok(r.peers.a.sent.some((m) => m.t === 'doc' && m.u === 'c' && m.p['res/0-sprint100']?.mark === 8.5), 'the others still see their mark');
+});
+
+test('a room of only kids pays nobody', () => {
+  const r = room('longjump', ['a', 'b']);
+  for (const u of ['a', 'b']) r.core.message(r.peers[u], { t: 'patch', p: { kids: true } });
+  assert.ok(r.settled.every((s) => !s.overall.length && s.events.every((e) => !e.ranked.length)));
+});

@@ -94,8 +94,8 @@ export const flow = {
     if (meet.active) scene.live = meet.session; // a squad meet's next event
     else if (tournament.live) scene.live = tournament.live; // a live tournament's next event
     else if (liveSurvival.live) scene.live = liveSurvival.live; // live survival's next event
-    if (scene.live) scene.kids = false; // against people: the real thing
-    else endLive(); // playing on your own after a live event
+    if (meet.active) scene.kids = false; // a squad meet is the real thing
+    if (!scene.live) endLive(); // playing on your own after a live event
     game.setScene(scene);
   },
   results: (game, ev, results, stats) => {
@@ -154,7 +154,6 @@ export const flow = {
   // Live: the waiting room for an event or the tournament (`kind`), then play with everyone in it (online/live.js).
   // `squad` ({ key, name }): that squad's practice room, which only its members see (Squad tab).
   live: (game, kind, squad = null) => {
-    if (getKidsOn()) return flow.menu(game); // kids mode is vs Computer only
     setCampaign(null);
     endLive();
     tournament.end();
@@ -180,7 +179,7 @@ export const flow = {
   },
   // A squad meet (docs/meets.md): `squad` ({ key, name }) signs you up for its meet.
   meet: (game, squad) => {
-    if (getKidsOn()) return flow.menu(game); // kids mode is vs Computer only
+    if (getKidsOn()) return flow.menu(game); // kids mode has no squads
     setCampaign(null);
     endLive();
     tournament.end();

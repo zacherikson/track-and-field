@@ -33,6 +33,7 @@ const DIP_KEYS = ['Space', 'ArrowUp'];
  */
 const RUN_LEAN = 0.28; // a runner's torso lean at full speed (stickFigure.js runPose): more than LEAN_SEEN is the lean at the line
 const LEAN_SEEN = 0.45;
+const LIVE_FRAMES = 1800; // a minute: a small child's race, as the others see it, can outlast a ghost's 20 s
 
 /**
  * True if a recording was run over this course: it was at the line at its time.
@@ -60,6 +61,8 @@ export class Hurdles110 extends LaneRace {
     }
     this.runnerParams = { ...CONFIG.runner, ...this.cfg.runner };
     this.positions = hurdlePositions(this.cfg.hurdles);
+    this.liveFrames = LIVE_FRAMES;
+    if (this.kids && this.live) this.traceOpts = { maxFrames: LIVE_FRAMES };
     this.slotPos = [0, 1, 2].map(() => ({ x: 0, y: 0 }));
     this.rings = []; // { slot, t0 }
     this.ghostSpec = this.live ? null : pickGhost(this.ev, (d) => isTrace(d, this.ev.id, this.traceProps) && ranCourse(d, this.cfg.distance)); // a live race has real people instead
@@ -81,7 +84,26 @@ export class Hurdles110 extends LaneRace {
   }
 
   onResetField() {
-    for (const a of this.athletes) a.hurdles = new HurdleRun(this.positions, this.cfg.clear);
+    for (const a of this.athletes) a.hurdles = new HurdleRun(a.course ?? this.positions, this.cfg.clear);
+  }
+
+  /** Live, one of you may be in kids mode (their doc says so): everyone's lane has the hurdles they have on their own phone. */
+  openLive() {
+    super.openLive();
+    const people = new Map(this.athletes.filter((a) => a.live).map((a) => [a.uid, a]));
+    const normal = CONFIG.hurdles110.hurdles;
+    const stop = this.live.listen((uid, doc) => {
+      const a = people.get(uid);
+      if (!a || a.kids === !!doc.kids) return;
+      a.kids = !!doc.kids;
+      a.course = hurdlePositions(a.kids ? { ...normal, ...CONFIG.kids.course } : normal);
+      a.hurdles = new HurdleRun(a.course, this.cfg.clear);
+    });
+    const unlisten = this.unlisten;
+    this.unlisten = () => {
+      unlisten();
+      stop();
+    };
   }
 
   onResize(view) {
@@ -123,7 +145,7 @@ export class Hurdles110 extends LaneRace {
    */
   onTraceFrame(a, f, rt) {
     const mask = f.pa[0];
-    this.positions.forEach((hx, i) => {
+    a.hurdles.positions.forEach((hx, i) => {
       if (!(mask & (1 << i)) || a.hurdles.knocked.has(i)) return;
       a.hurdles.knocked.set(i, this.goT + rt);
       if (!a.live) return;
@@ -148,7 +170,7 @@ export class Hurdles110 extends LaneRace {
    * Another player's hurdler, where they are now, as the 100m and the relay draw
    * theirs: their frames carried on at their speed (LiveTrace.ahead), stride by
    * stride, and their hops worked out from there over the same hurdles as yours
-   * (HurdleRun: a hop is where you are). A trip comes with their frames, a moment
+   * (HurdleRun: a hop is where you are; a kid's are their own, openLive). A trip comes with their frames, a moment
    * late (onTraceFrame); their lean at the line, as much as their frames show.
    */
   followLive(a, t) {
@@ -296,7 +318,7 @@ export class Hurdles110 extends LaneRace {
     const hh = this.cfg.hurdles.height * pxPerM;
     const zN = tr.zNear + a.lane - 1 + 0.3;
     const zF = tr.zNear + a.lane - 0.3;
-    this.positions.forEach((hx, i) => {
+    (a.course ?? this.positions).forEach((hx, i) => {
       const n = tr.project(cam, view, hx, zN);
       const f = tr.project(cam, view, hx, zF);
       if (Math.max(n.x, f.x) < -hh || Math.min(n.x, f.x) > view.w + hh) return;

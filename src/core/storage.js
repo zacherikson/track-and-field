@@ -331,8 +331,8 @@ export function setGhostOn(on) {
 
 /**
  * KIDS MODE (the KIDS switch on the Play tab, CONFIG.kids): the five events made
- * easy enough for a 5-year-old, against the normal rivals. Nothing counts while
- * it's on, and the home screen is just the Play tab, vs Computer.
+ * easy enough for a 5-year-old, against the normal rivals or live against people.
+ * Nothing counts while it's on, and the home screen is just the Play tab.
  */
 export function getKidsOn() {
   return load().kids === true;

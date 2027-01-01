@@ -52,10 +52,11 @@ export function makeRig(scene, { t0 = 10 } = {}) {
   const canvas = { getBoundingClientRect: () => ({ left: 0, top: 0 }) };
   const view = { w: W, h: H, scale: 1, dpr: 1, safe: { l: 0, r: 0, t: 0, b: 0 } };
   const input = new Input(canvas, view);
+  const mine = listeners; // this rig's own, so two can run side by side (two phones in a live room)
   const game = { time: t0, view, input, worstFrameMs: 0 };
   const queue = []; // { t, fire() }
   const fire = (type, ev) => {
-    for (const f of listeners[type] ?? []) f(ev);
+    for (const f of mine[type] ?? []) f(ev);
   };
   const touch = (type, id, x) =>
     fire(type, { type, target: canvas, timeStamp: NOW, changedTouches: [{ identifier: id, clientX: x, clientY: 300 }], touches: [], preventDefault() {} });

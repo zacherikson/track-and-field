@@ -6,6 +6,13 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.34.0 — Kids mode, live
+- **Live** is open in kids mode: a small child with the easy controls against anyone with the normal
+  ones, in every event, the tournament and survival.
+- Live hurdles: each lane has its own runner's hurdles (a kid's 4, everyone else's 7), on every phone.
+- Nothing counts for the kid there either, and the server leaves them out of the prizes: they win
+  none, and nobody else's place or prize changes.
+
 ## 1.33.0 — Kids mode
 A **Kids** switch on the Play tab: the five events made easy enough for a 5-year-old, against
 the normal computer rivals (`CONFIG.kids`, `test/kids.test.mjs`).

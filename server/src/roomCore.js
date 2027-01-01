@@ -31,6 +31,7 @@ const RES = /^res\/(\d+)-([a-z0-9]+)(?:-\d+)?$/; // a result's path in a doc: re
  *   when it started, and when each player's last result came, so a 9.5 s
  *   100m can't arrive 3 s after the start.
  * One that fails counts as no mark (a DNF, or a foul in a field event).
+ * A player in kids mode isn't in the standings at all: no prizes, and nobody else's change.
  *
  * `io`: { now(), ended(), settle?(standings), audit?(note) }: `audit` gets a note of each result that didn't count (audit.js).
  */
@@ -94,7 +95,8 @@ export class RoomCore {
   /** Settles the room if it's time (see the top), once. */
   checkSettle() {
     if (this.settled || !this.info || !this.io.settle) return;
-    const players = this.info.players;
+    // Kids mode (their doc says `kids`): easy controls, so nothing counts. They win nothing and take nobody's place or prize.
+    const players = this.info.players.filter((p) => !this.docs.get(p.uid)?.kids);
     const gone = new Set(players.filter((p) => this.docs.get(p.uid)?.left).map((p) => p.uid));
     const docs = this.vetted();
     let s = roomStandings(this.info.kind, players, docs, gone);

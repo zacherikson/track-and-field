@@ -27,9 +27,7 @@ const MOVE_KEYS = {
 };
 
 export class BrawlControls {
-  /** `peaceful`: kids mode, just the stick and the emotes. */
-  constructor(input, peaceful = false) {
-    this.moveBtns = peaceful ? [] : BTN;
+  constructor(input) {
     this.input = input;
     this.stick = null; // { id, ox, oy, x, y }
     this.wheel = null; // { id, ox, oy, pick }: the emote wheel, open while the button is held
@@ -46,7 +44,7 @@ export class BrawlControls {
     this.top = top;
     const R = view.w - view.safe.r;
     const B = view.h - view.safe.b;
-    this.buttons = this.moveBtns.map((b) => ({ ...b, x: R - b.at[0], y: B - b.at[1] }));
+    this.buttons = BTN.map((b) => ({ ...b, x: R - b.at[0], y: B - b.at[1] }));
     this.emoteBtn = { ...EMOTE_BTN, x: R - EMOTE_BTN.at[0], y: B - EMOTE_BTN.at[1] };
   }
 
@@ -55,7 +53,7 @@ export class BrawlControls {
     if (e.type === 'key') {
       if (MOVE_KEYS[e.code]) this.keys.add(e.code);
       else {
-        const b = this.moveBtns.find((x) => x.key === e.code);
+        const b = BTN.find((x) => x.key === e.code);
         if (b) this.press(b.move);
         else if (/^Digit[1-6]$/.test(e.code)) this.moves.push({ emote: EMOTES[+e.code.slice(5) - 1].id });
         else return false;

@@ -537,7 +537,7 @@ export class PlayPanel {
   render(ctx, view) {
     // Each page stands in its venue, the track along the bottom (it stays put as the buttons fade in).
     this.drawBackdrop(ctx, view);
-    if (!getKidsOn()) this.sideshow.draw(ctx, this.sideshowSlots(view), { w: view.w, h: this.bottom, key: this.list });
+    this.sideshow.draw(ctx, this.sideshowSlots(view), { w: view.w, h: this.bottom, key: this.list });
     // A list (or the buttons) comes in from a little below, fading up.
     const e = 1 - (1 - this.fade) ** 3;
     ctx.save();

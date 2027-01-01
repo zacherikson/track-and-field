@@ -17,8 +17,7 @@ the normal computer rivals (`CONFIG.kids`, `test/kids.test.mjs`).
   in on it at the best moment. No fouls: too early still goes (a bit shorter), and so does no
   press at all (shorter still).
 - **Nothing counts:** no leaderboards, bests, ghosts, XP or campaign ticks. Every level is open.
-- While it's on, the home screen is just Play, vs Computer. After an event you can walk about
-  and emote, but nobody fights.
+- While it's on, the home screen is just Play, vs Computer. The late hits are the same as ever.
 
 ## 1.32.0 — The round's replay
 After every round of the long jump, pole vault and javelin everyone's attempt is shown again,

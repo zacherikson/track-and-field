@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 import { Runner } from '../athletes/runner.js';
 import { StrideTargets } from './strideTargets.js';
-import { GREY, ORANGE, blinkLit, drawPad, drawX } from '../render/pads.js';
+import { ORANGE, blinkLit, drawPad, drawX } from '../render/pads.js';
 import { drawDrop, drawHitRing } from '../render/targetPads.js';
 
 /**
@@ -137,7 +137,7 @@ export class RunUp {
   drawTargets(ctx, now, running) {
     const cfg = CONFIG.sprint100.pads;
     if (!running || !this.striding || !this.judge.target) return;
-    drawDrop(ctx, this.pads[this.judge.target], now - this.spawnT, cfg, this.kids && this.runner.mashing ? GREY : undefined); // kids mode: grey until you stop mashing
+    drawDrop(ctx, this.pads[this.judge.target], now - this.spawnT, cfg);
     if (now - this.missT < cfg.missX) drawX(ctx, this.pads[this.missSide].home.x, this.pads[this.missSide].home.y);
   }
 

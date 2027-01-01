@@ -6,6 +6,9 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.38.1 — Kids mode: no grey buttons
+- The buttons never go grey: mashing just has you at your slowest speed until you pause, as in the normal game.
+
 ## 1.38.0 — Kids mode: a fumble isn't mashing
 - A miss followed by a few quick taps counted as mashing: ✕s flashed on both sides and the green
   button vanished, often to come back on the other side. Now it takes seven quick taps or more in a

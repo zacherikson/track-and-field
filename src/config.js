@@ -382,7 +382,7 @@ export const CONFIG = {
     runUp: { gaps: 4, maxGap: 2.4, baseSpeed: 8.8, gain: 0.5 },
     hurdles: { gaps: 5, maxGap: 2.4, baseSpeed: 7.1, gain: 0.3, runInGain: 0.3, mashGap: 0.45, quickUnder: 1.75, quickGain: 1.24 }, // quick: m/s more for every second your gaps total under quickUnder, so quick thumbs run what they would over the normal 7 hurdles
     // Mashing, as the runner's, but for small thumbs: mashLimit taps or so in a row closer together than mashGap,
-    // a button there or not, and the buttons go grey and you're at baseSpeed until you pause. A slower tap takes
+    // a button there or not, and you're at baseSpeed until you pause (the buttons carry on as ever). A slower tap takes
     // mashEase off the count (never below mashFloor), so a fumble or two after a miss never adds up to mashing.
     mash: { mashGap: 0.35, mashLimit: 7, mashMax: 9, mashPause: 0.35, mashEase: 3, mashFloor: 0 },
     lane: { dipPromptDistance: 8, maxRaceTime: 60 }, // m before the line the targets stop (the lean is done for you); s to give up after

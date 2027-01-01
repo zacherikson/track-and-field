@@ -83,9 +83,9 @@ export class ButtonSet {
 
   /** Slot 0/1/2 pressed at t. Returns 'hit', 'miss', 'cleared slot', 'no target' or 'not running'. */
   press(slot, t) {
-    if (this.cfg.forgiving && (this.done || this.runner.mashing || this.state[slot] !== 'live')) {
+    if (this.cfg.forgiving && (this.done || this.state[slot] !== 'live')) {
       this.runner.slip(t); // kids mode: nothing to tap there, but it can be mashing
-      return this.runner.mashing ? 'mash' : 'no target';
+      return 'no target';
     }
     if (this.done) return 'no target';
     if (this.state[slot] !== 'live') return 'cleared slot';

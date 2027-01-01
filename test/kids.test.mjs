@@ -179,7 +179,7 @@ test('a fumble after a miss is not mashing: one penalty, and the button stays wh
   }
 });
 
-test('mashing: the buttons go grey until you pause', () => {
+test('mashing: your slowest speed until you pause, and the buttons carry on', () => {
   on();
   const sc = EVENTS.find((e) => e.id === 'sprint100').create();
   const rig = makeRig(sc);
@@ -192,9 +192,7 @@ test('mashing: the buttons go grey until you pause', () => {
   assert.equal(sc.player.runner.mashing, true);
   assert.ok(Math.abs(sc.player.runner.v - CONFIG.kids.race.baseSpeed) < 1e-6);
   sc.render(ctx, rig.game.view);
-  const grey = sc.target;
   const back = rig.runUntil(() => sc.target != null && !sc.player.runner.mashing, 3);
-  if (grey) assert.equal(sc.target, grey, 'the same button, green again');
   assert.ok(back - t < 1.65 + 1.2, `${back - t}`);
 });
 

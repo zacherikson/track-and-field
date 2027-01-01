@@ -11,7 +11,7 @@ import { GREEN, RIM, drawPad } from './pads.js';
  * A target falling onto its spot. Offset = height * (1 - k²): slow at the top,
  * fastest just before it lands (like gravity), then a dead stop.
  */
-export function drawDrop(ctx, pad, age, cfg, pal = GREEN) {
+export function drawDrop(ctx, pad, age, cfg) {
   const d = cfg.drop;
   const k = clamp(age / d.duration, 0, 1);
   const fall = d.height * pad.r;
@@ -32,7 +32,7 @@ export function drawDrop(ctx, pad, age, cfg, pal = GREEN) {
   }
   ctx.save();
   ctx.globalAlpha = d.startAlpha + (1 - d.startAlpha) * k;
-  drawPad(ctx, pal, pad.home.x, yAt(k), pad.r);
+  drawPad(ctx, GREEN, pad.home.x, yAt(k), pad.r);
   ctx.restore();
 }
 

@@ -46,7 +46,6 @@ export class TargetSequence {
  *   press on the lit side          -> 'hit'   (a stride; next target appears)
  *   press on the other side        -> 'miss'  (stumble: lose speed, most of it for about four strides)
  *   press during a miss lockout    -> 'locked'
- *   kids mode, mashing             -> 'mash'  (the target stays, grey, until you pause)
  *   no target / runner not running -> 'no target' / 'not running' (ignored)
  */
 export class StrideTargets {
@@ -83,14 +82,8 @@ export class StrideTargets {
   }
 
   press(side, t) {
-    if (!this.cfg.gap) return this.judge(side, t);
-    // Kids mode: every press can count as mashing, a target there or not (0 s: it costs nothing else).
-    const r = this.runner;
-    if (this.target == null || r.mashing) {
-      r.stumble(0, t);
-      if (this.target == null) return 'no target';
-      if (r.mashing) return r.taps ? 'mash' : this.hit(t); // (mashing from the start still gets you off the line)
-    }
+    // Kids mode: a tap between targets can count as mashing too (0 s: it costs nothing else).
+    if (this.cfg.gap && this.target == null) this.runner.stumble(0, t);
     return this.judge(side, t);
   }
 

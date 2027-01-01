@@ -274,14 +274,13 @@ export class Hurdles110 extends LaneRace {
           return;
         }
         if (set.state[i] !== 'live') return;
-        // Kids mode: a ✕ where a wrong number was tapped (it comes back); they're all grey while you mash.
-        const mash = this.kids && this.player.runner.mashing;
+        // Kids mode: a ✕ where a wrong number was tapped (it comes back).
         if (this.kids && (now - set.lostT[i] < this.cfg.pads.missX)) return drawX(ctx, x, y);
         ctx.save();
         ctx.globalAlpha = fade;
         // Kids mode: stuck for a moment, and the number to tap next pulses.
         const stuck = this.kids && n === set.next && now - set.hitT > CONFIG.kids.numbers.hint;
-        drawNumberButton(ctx, x, y, stuck ? r * (1.06 + 0.1 * Math.sin(now * 7)) : r, n, mash);
+        drawNumberButton(ctx, x, y, stuck ? r * (1.06 + 0.1 * Math.sin(now * 7)) : r, n);
         ctx.restore();
       });
     } else if (mode === 'carry' && !this.kids && blinkLit(now - this.carryT, CONFIG.dip.blink)) {

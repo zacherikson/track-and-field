@@ -4,7 +4,7 @@ import { StrideTargets } from './strideTargets.js';
 import { liveRandom } from '../core/random.js';
 import { Runner } from '../athletes/runner.js';
 import { kidsMode } from '../core/storage.js';
-import { GREY, ORANGE, blinkLit, drawPad, drawX } from '../render/pads.js';
+import { ORANGE, blinkLit, drawPad, drawX } from '../render/pads.js';
 import { drawDrop, drawHitRing } from '../render/targetPads.js';
 import { isReplayable } from '../online/ghost.js';
 import { pickGhost } from '../online/ghosts.js';
@@ -142,7 +142,7 @@ export class Sprint100 extends LaneRace {
     const mode = this.player.runner.mode;
     const now = this.game.time;
     if (mode === 'run' && this.target) {
-      drawDrop(ctx, this.pads[this.target], now - this.spawnT, CONFIG.sprint100.pads, this.kids && this.player.runner.mashing ? GREY : undefined); // kids mode: grey until you stop mashing
+      drawDrop(ctx, this.pads[this.target], now - this.spawnT, CONFIG.sprint100.pads);
       if (now - this.missT < CONFIG.sprint100.pads.missX) drawX(ctx, this.pads[this.missSide].home.x, this.pads[this.missSide].home.y);
     } else if (mode === 'carry' && !this.kids && blinkLit(now - this.carryT, CONFIG.dip.blink)) {
       // The lean pads blink, as in the original (looks only: a press counts lit or not).

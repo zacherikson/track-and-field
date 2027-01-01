@@ -131,7 +131,10 @@ export class Sprint100 extends LaneRace {
 
   updateControls() {
     const now = this.game.time;
-    if (this.state === 'race' && this.player.runner.mode === 'run' && this.judge.drop(now)) this.spawnT = now;
+    if (this.state === 'race' && this.player.runner.mode === 'run' && this.judge.drop(now)) {
+      this.spawnT = now;
+      if (this.target === this.missSide) this.missT = -Infinity;
+    }
     this.rings = this.rings.filter((ring) => now - ring.t0 < CONFIG.sprint100.pads.hitRing.duration);
   }
 

@@ -82,7 +82,6 @@ export class StrideTargets {
     if (this.target == null) return 'no target';
     if (t < this.lockedUntil) return 'locked';
     if (side !== this.target) {
-      if (this.cfg.forgiving) return 'ignored'; // kids mode
       this.misses++;
       this.lockedUntil = t + this.cfg.missLockout;
       this.runner.stumble(this.cfg.missGap, t);

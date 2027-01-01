@@ -373,11 +373,12 @@ export const CONFIG = {
     radius: 78, // px: the targets
     targets: {
       gap: 0.5, // s after a hit before the next target drops in
-      forgiving: true, // a tap on the wrong side does nothing
+      missGap: 1.2, // s a tap on the wrong side puts back into your gaps: a red ✕, and about 0.7 m/s slower for your next four taps. (Taps between targets do nothing.)
     },
     // Your speed, as the runner's (CONFIG.runner), but from fewer, much longer gaps: a tap every
     // second or two is a good pace. race: the 100m; runUp: the field events; hurdles: the numbers.
-    race: { gaps: 4, maxGap: 2.4, baseSpeed: 8, gain: 0.63 },
+    // mashLimit: out of reach, so mashing costs only its wrong taps (here and where your run is replayed, live).
+    race: { gaps: 4, maxGap: 2.4, baseSpeed: 8, gain: 0.63, mashLimit: 1000 },
     runUp: { gaps: 4, maxGap: 2.4, baseSpeed: 8.8, gain: 0.5 },
     hurdles: { gaps: 5, maxGap: 2.4, baseSpeed: 7.1, gain: 0.3, runInGain: 0.3 },
     lane: { dipPromptDistance: 8, maxRaceTime: 60 }, // m before the line the targets stop (the lean is done for you); s to give up after

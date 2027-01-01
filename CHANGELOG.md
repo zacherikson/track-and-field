@@ -6,6 +6,10 @@ Gameplay and tuning changes, newest first. When you change a number in
 From 1.0.0 every push to master bumps `src/version.js` and heads its section
 here with the version.
 
+## 1.35.0 — Kids mode: misclicks
+- **Running** (the 100m and the run-ups): a tap on the wrong side now gets a red ✕ and slows you
+  down a little, about half what it costs in the normal game. Taps between targets still do nothing.
+
 ## 1.34.0 — Kids mode, live
 - **Live** is open in kids mode: a small child with the easy controls against anyone with the normal
   ones, in every event, the tournament and survival.

@@ -127,14 +127,23 @@ test('targets come one at a time, with a pause between', () => {
   rig.at(rig.time + 0.02, down(1, LX)).at(rig.time + 0.1, up(1, LX));
   rig.runUntil(() => sc.state === 'race');
   rig.runTo(rig.time + 0.5);
-  rig.at(rig.time, down(2, sc.target === 'L' ? RX : LX)); // the wrong side: nothing happens
+  rig.at(rig.time, down(9, sc.target === 'L' ? LX : RX)); // off the line
+  rig.runTo(rig.time + 0.8);
+  const v = sc.player.runner.v;
+  const lit = sc.target;
+  rig.at(rig.time, down(2, lit === 'L' ? RX : LX)); // the wrong side: a ✕, a bit slower, and the target stays
   rig.runTo(rig.time + 0.1);
-  assert.equal(sc.judge.misses, 0);
+  assert.equal(sc.judge.misses, 1);
+  assert.equal(sc.target, lit);
+  assert.ok(sc.missSide && sc.missSide !== lit);
+  assert.ok(sc.player.runner.v < v && sc.player.runner.v >= CONFIG.kids.race.baseSpeed - 1e-9, `${v} -> ${sc.player.runner.v}`);
   const t = rig.time;
   rig.at(t, down(3, sc.target === 'L' ? LX : RX));
   rig.runTo(t + 0.1);
   assert.equal(sc.target, null);
+  rig.at(rig.time, down(4, LX)).at(rig.time + 0.1, down(5, RX)); // too eager: nothing there to miss
   const back = rig.runUntil(() => sc.target != null, 2);
+  assert.equal(sc.judge.misses, 1);
   assert.ok(Math.abs(back - t - CONFIG.kids.targets.gap) < 0.03, `${back - t}`);
 });
 
@@ -221,7 +230,9 @@ function liveRoom(ev) {
     if (key !== p.key) Object.assign(p, { key, at: p.rig.time + delay });
     if (p.rig.time < p.at) return;
     p.at = p.rig.time + 1;
-    if (sc.set?.slots) tap(p, sc.slotPos[sc.set.slots.indexOf(sc.set.next)]?.x ?? W / 2);
+    // The kid taps the wrong side now and then, twice quickly: it has to replay the same on the other phone.
+    if (p === n && judge?.target && Math.random() < 0.3) for (const d of [0, 0.07]) p.rig.at(p.rig.time + d, down(++id, judge.target === 'L' ? RX : LX));
+    else if (sc.set?.slots) tap(p, sc.slotPos[sc.set.slots.indexOf(sc.set.next)]?.x ?? W / 2);
     else if (judge?.target) tap(p, judge.target === 'L' ? LX : RX);
     else tap(p, W / 2);
   };

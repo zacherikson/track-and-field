@@ -19,7 +19,7 @@ import { drawDrop, drawHitRing } from '../render/targetPads.js';
  * `stats` ({ hits, misses }) counts your taps over the whole competition.
  */
 export class RunUp {
-  /** `kids`: kids mode (CONFIG.kids): bigger targets, further apart in time, and no wrong side. */
+  /** `kids`: kids mode (CONFIG.kids): bigger targets, further apart in time, and a wrong side costs less. */
   constructor(stats, kids = false, kidsRun = {}) {
     this.stats = stats;
     this.kids = kids;
@@ -122,7 +122,10 @@ export class RunUp {
 
   /** The hit rings fade (`end`: the end of this frame). */
   update(end) {
-    if (this.striding && !this.gliding && this.judge.drop(end)) this.spawnT = end;
+    if (this.striding && !this.gliding && this.judge.drop(end)) {
+      this.spawnT = end;
+      if (this.judge.target === this.missSide) this.missT = -Infinity;
+    }
     this.rings = this.rings.filter((ring) => end - ring.t0 < CONFIG.sprint100.pads.hitRing.duration);
   }
 

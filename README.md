@@ -119,12 +119,11 @@ body parts into an athlete's sprite sheet (see [src/athletes/sprites/](src/athle
 
 The **Kids** switch (Play tab, left of the title) makes the five events easy enough for a
 5-year-old, against the normal computer rivals or live against people (who play as ever; the
-server leaves the kid out of the prizes). Nothing counts while it's on, every level is open, and the rest of the home screen is put away. The targets come half a second apart with no
-wrong side; the hurdles are 4 sets of 1 2 3 with no trips; the field events end in one JUMP /
-VAULT / THROW button, and every attempt gets a mark. Only the player's side changes (and the
-hurdles' spacing). The numbers are `CONFIG.kids` in [`src/config.js`](src/config.js);
-`KIDS_RUNS=40 node --test test/kids.test.mjs` plays it as a small child would and prints how
-they place (about half wins against High School).
+server leaves the kid out of the prizes). Nothing counts while it's on, every level is open, and the rest of the home screen is put away. The targets come half a second apart with a small slow-down for the wrong side; the hurdles are 4
+sets of 1 2 3 with no trips; the field events end in one JUMP / VAULT / THROW button, and every
+attempt gets a mark. Only the player's side changes (and the hurdles' spacing). The numbers are
+`CONFIG.kids` in [`src/config.js`](src/config.js); `KIDS_RUNS=40 node --test test/kids.test.mjs`
+plays it as a small child would and prints how they place (about half wins against High School).
 
 ## The home screen
 
